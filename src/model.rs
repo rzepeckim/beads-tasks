@@ -159,8 +159,6 @@ pub struct Figures {
     pub deferred: usize,
     /// Running time of the oldest task in progress.
     pub longest: Option<i64>,
-    pub sprints_done: usize,
-    pub sprints: usize,
 }
 
 /// One point in the history of a task.
@@ -427,11 +425,6 @@ impl Snapshot {
         let blocked = count(Filter::Blocked);
         let done = count(Filter::Done);
         let deferred = count(Filter::Deferred);
-        let sprints = if sprint.is_none() {
-            self.sprints()
-        } else {
-            Vec::new()
-        };
         Figures {
             done,
             in_progress: active.len(),
@@ -439,11 +432,6 @@ impl Snapshot {
             blocked,
             deferred,
             longest: active.first().and_then(|i| i.elapsed(now)),
-            sprints_done: sprints
-                .iter()
-                .filter(|s| s.state() == SprintState::Done)
-                .count(),
-            sprints: sprints.len(),
         }
     }
 
@@ -733,7 +721,7 @@ mod tests {
             (f.done, f.in_progress, f.to_do, f.blocked, f.deferred),
             (1, 1, 1, 1, 1)
         );
-        assert_eq!((f.longest, f.sprints_done, f.sprints), (Some(600), 1, 2));
+        assert_eq!(f.longest, Some(600));
         assert_eq!(s.unfinished(), 3);
         // Each tile lists exactly the tasks its figure counts.
         assert_eq!(s.count(Filter::InProgress, None), f.in_progress);

@@ -3,7 +3,7 @@
 use super::{Controller, widgets};
 use objc2::{DefinedClass, MainThreadOnly, sel};
 use objc2_app_kit::*;
-use objc2_foundation::{NSArray, NSPoint, NSSize, NSString};
+use objc2_foundation::{NSArray, NSPoint, NSString};
 
 impl Controller {
     pub(super) fn show_crumbs(&self) {
@@ -12,25 +12,16 @@ impl Controller {
             let project = state.projects.get(state.project).map(|p| p.name());
             (project, state.sprint.clone())
         };
-        let item = |title: &str, icon: &str| {
+        // Titles only: the path control stretches icons out of shape.
+        let item = |title: &str| {
             let item = NSPathControlItem::new();
             item.setTitle(&NSString::from_str(title));
-            let image = widgets::symbol(icon);
-            if let Some(image) = &image {
-                image.setSize(NSSize::new(14.0, 13.0));
-            }
-            item.setImage(image.as_deref());
             item
         };
-        let mut items = Vec::new();
-        match project {
-            Some(name) => items.push(item(&name, "folder")),
-            None => items.push(item("Beads Tasks", "circle.grid.3x3")),
-        }
-        items.push(match &sprint {
-            Some(sprint) => item(sprint, "flag"),
-            None => item("All tasks", "tray.full"),
-        });
+        let items = [
+            item(project.as_deref().unwrap_or("Beads Tasks")),
+            item(sprint.as_deref().unwrap_or("All tasks")),
+        ];
         let path = &self.ui().path;
         path.setPathItems(&NSArray::from_retained_slice(&items));
         path.sizeToFit();

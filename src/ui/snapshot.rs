@@ -11,9 +11,12 @@
 
 use super::Controller;
 use crate::filter::{Column, Operator, Rule};
-use objc2::{DefinedClass, MainThreadOnly, sel};
+use objc2::{AnyThread, DefinedClass, MainThreadOnly, sel};
 use objc2_app_kit::*;
 use objc2_foundation::{NSDictionary, NSIndexSet, NSPoint, NSString, NSTimer, ns_string};
+
+/// Pixels per point in the written picture.
+const SCALE: f64 = 3.0;
 
 pub fn schedule(controller: &Controller) {
     if std::env::var_os("BEADS_SNAPSHOT").is_none() {
@@ -79,6 +82,11 @@ fn stage(controller: &Controller, has: &dyn Fn(&str) -> bool) {
         .and_then(|c| c.downcast::<NSSplitViewController>().ok());
     if let Some(details) = split.and_then(|s| s.splitViewItems().iter().nth(2)) {
         details.setCollapsed(!has("inspector"));
+    }
+    // The selection material of the sidebar renders as solid black in a light
+    // picture, hiding the project name.
+    if std::env::var("BEADS_APPEARANCE").is_ok_and(|a| a == "light") {
+        unsafe { controller.ui().outline.deselectAll(None) };
     }
     if has("sprintview") {
         let newest = controller
@@ -180,9 +188,25 @@ fn render(window: &NSWindow, path: &str) {
         .and_then(|v| unsafe { v.superview() })
         .expect("window frame view");
     let bounds = view.bounds();
-    let Some(image) = view.bitmapImageRepForCachingDisplayInRect(bounds) else {
+    // Three pixels per point, so the pictures stay sharp when a page enlarges them.
+    let Some(image) = (unsafe {
+        NSBitmapImageRep::initWithBitmapDataPlanes_pixelsWide_pixelsHigh_bitsPerSample_samplesPerPixel_hasAlpha_isPlanar_colorSpaceName_bytesPerRow_bitsPerPixel(
+            NSBitmapImageRep::alloc(),
+            std::ptr::null_mut(),
+            (bounds.size.width * SCALE) as isize,
+            (bounds.size.height * SCALE) as isize,
+            8,
+            4,
+            true,
+            false,
+            NSDeviceRGBColorSpace,
+            0,
+            0,
+        )
+    }) else {
         return;
     };
+    image.setSize(bounds.size);
     view.cacheDisplayInRect_toBitmapImageRep(bounds, &image);
     let data = unsafe {
         image.representationUsingType_properties(NSBitmapImageFileType::PNG, &NSDictionary::new())

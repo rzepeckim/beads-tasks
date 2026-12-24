@@ -39,7 +39,7 @@ Every field edits in place, blockers are listed, and the timeline shows the time
 
 ### Filter by state
 
-One click on a tile (queue, in progress, to do, blocked, deferred, done) or on a colour of the progress bar shows those tasks.
+One click on a tile (queue, in progress, blocked, done) or on a colour of the progress bar shows those tasks. The bar also reaches the to-do and deferred ones, and a second click on the active tile shows everything.
 
 ### Filter any column
 

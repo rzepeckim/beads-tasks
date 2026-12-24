@@ -13,14 +13,14 @@ let notes: [String: [Note]] = [
     "main": [
         Note(text: "Path: click to go back", label: CGPoint(x: 1130, y: 232), target: CGPoint(x: 975, y: 66)),
         Note(text: "New task, bug or sprint", label: CGPoint(x: 1330, y: 320), target: CGPoint(x: 1372, y: 70)),
-        Note(text: "The whole project in one bar", label: CGPoint(x: 1300, y: 480), target: CGPoint(x: 1520, y: 140)),
-        Note(text: "Running work stays on top", label: CGPoint(x: 1780, y: 520), target: CGPoint(x: 1895, y: 356)),
-        Note(text: "Locked until earlier steps are done", label: CGPoint(x: 1300, y: 640), target: CGPoint(x: 1070, y: 558)),
+        Note(text: "Click a tile or a colour to filter", label: CGPoint(x: 1300, y: 480), target: CGPoint(x: 1320, y: 196)),
+        Note(text: "Running work stays on top", label: CGPoint(x: 1780, y: 540), target: CGPoint(x: 1895, y: 383)),
+        Note(text: "Locked until earlier steps are done", label: CGPoint(x: 1300, y: 664), target: CGPoint(x: 1070, y: 585)),
         Note(text: "Sprints and their progress", label: CGPoint(x: 180, y: 640), target: CGPoint(x: 160, y: 545)),
     ],
     "filter": [
-        Note(text: "Right-click a header to filter", label: CGPoint(x: 1310, y: 300), target: CGPoint(x: 765, y: 256)),
-        Note(text: "Numbers, text or regular expressions", label: CGPoint(x: 1330, y: 206), target: CGPoint(x: 1000, y: 206)),
+        Note(text: "Right-click a header to filter", label: CGPoint(x: 1310, y: 327), target: CGPoint(x: 765, y: 283)),
+        Note(text: "Numbers, text or regular expressions", label: CGPoint(x: 1330, y: 233), target: CGPoint(x: 1000, y: 233)),
     ],
     "detail": [
         Note(text: "Edit any field in place", label: CGPoint(x: 1190, y: 880), target: CGPoint(x: 1500, y: 390)),
@@ -38,11 +38,11 @@ let notes: [String: [Note]] = [
 
 // The part of each picture worth showing, in the same 2000 point wide space.
 let crops: [String: CGRect] = [
-    "main": CGRect(x: 0, y: 0, width: 2000, height: 850),
-    "light": CGRect(x: 0, y: 0, width: 2000, height: 850),
+    "main": CGRect(x: 0, y: 0, width: 2000, height: 877),
+    "light": CGRect(x: 0, y: 0, width: 2000, height: 877),
     "sprint": CGRect(x: 0, y: 0, width: 2000, height: 1125),
     "multi": CGRect(x: 364, y: 0, width: 1636, height: 940),
-    "filter": CGRect(x: 364, y: 0, width: 1636, height: 540),
+    "filter": CGRect(x: 364, y: 0, width: 1636, height: 570),
     "detail": CGRect(x: 364, y: 0, width: 1636, height: 1212),
     "detail-light": CGRect(x: 364, y: 0, width: 1636, height: 1212),
     "compose": CGRect(x: 520, y: 40, width: 960, height: 760),
@@ -97,7 +97,8 @@ func rounded(_ image: CGImage) -> CGImage {
         data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
         space: CGColorSpace(name: CGColorSpace.sRGB)!,
         bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-    context.addPath(CGPath(roundedRect: frame, cornerWidth: 26, cornerHeight: 26, transform: nil))
+    let radius = 13 * pixelsPerPoint
+    context.addPath(CGPath(roundedRect: frame, cornerWidth: radius, cornerHeight: radius, transform: nil))
     context.clip()
     context.draw(image, in: frame)
     return context.makeImage()!
@@ -148,6 +149,9 @@ func annotate(_ note: Note, in context: CGContext, scale: CGFloat, height: CGFlo
     text.draw(at: CGPoint(x: pill.minX + 18 * scale, y: pill.minY + 10 * scale), withAttributes: attributes)
 }
 
+// Sizes below are given in window points.
+let pixelsPerPoint: CGFloat = 3
+
 for (name, list) in notes {
     let image = load("\(name).png")
     render(name, width: image.width, height: image.height) { context in
@@ -163,16 +167,16 @@ for name in sheets {
     let sheet = load("\(name).sheet.png")
     render(name, width: window.width, height: window.height) { context in
         context.draw(window, in: CGRect(x: 0, y: 0, width: window.width, height: window.height))
-        let top: CGFloat = 104
-        let fit = min(1, (CGFloat(window.height) - top - 20) / CGFloat(sheet.height))
+        let top = 52 * pixelsPerPoint
+        let fit = min(1, (CGFloat(window.height) - top - 10 * pixelsPerPoint) / CGFloat(sheet.height))
         let width = CGFloat(sheet.width) * fit
         let height = CGFloat(sheet.height) * fit
         let frame = CGRect(
             x: (CGFloat(window.width) - width) / 2, y: CGFloat(window.height) - top - height,
             width: width, height: height)
-        let shape = CGPath(roundedRect: frame, cornerWidth: 24, cornerHeight: 24, transform: nil)
+        let shape = CGPath(roundedRect: frame, cornerWidth: 12 * pixelsPerPoint, cornerHeight: 12 * pixelsPerPoint, transform: nil)
         context.saveGState()
-        context.setShadow(offset: CGSize(width: 0, height: -24), blur: 60, color: NSColor.black.cgColor)
+        context.setShadow(offset: CGSize(width: 0, height: -12 * pixelsPerPoint), blur: 30 * pixelsPerPoint, color: NSColor.black.cgColor)
         context.addPath(shape)
         context.setFillColor(NSColor.black.cgColor)
         context.fillPath()
