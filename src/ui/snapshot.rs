@@ -9,6 +9,7 @@
 //!   panel is closed otherwise), `palette`. The palette and sheets are written
 //!   next to the window.
 //! - `BEADS_SNAPSHOT_QUERY=text` types into the palette.
+//! - `BEADS_SNAPSHOT_STEP=n` opens the tour at a step; `try` runs its demo.
 //! - `BEADS_APPEARANCE=light|dark` overrides the system appearance.
 
 use super::Controller;
@@ -71,6 +72,8 @@ pub fn write(controller: &Controller) {
     render(window, &path);
     if let Some(bubble) = controller.guide_window() {
         render(&bubble, &path.replace(".png", ".sheet.png"));
+        // Where the bubble landed, to check it points at the right control.
+        eprintln!("window {:?} bubble {:?}", window.frame(), bubble.frame());
     }
     if let Some(sheet) = main.attachedSheet() {
         render(&sheet, &path.replace(".png", ".sheet.png"));
@@ -141,6 +144,15 @@ fn stage(controller: &Controller, has: &dyn Fn(&str) -> bool) {
     }
     if has("guide") {
         controller.show_guide();
+        if let Some(step) = std::env::var("BEADS_SNAPSHOT_STEP")
+            .ok()
+            .and_then(|s| s.parse().ok())
+        {
+            controller.guide_page(step);
+        }
+        if has("try") {
+            controller.guide_try();
+        }
     }
     if has("task") {
         controller.compose("task");
