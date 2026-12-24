@@ -8,7 +8,7 @@ use objc2_app_kit::{NSMenu, NSMenuItem, NSPasteboard, NSPasteboardTypeString};
 use objc2_foundation::{NSString, ns_string};
 
 /// What gets copied, carried in the menu item tag.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub enum Format {
     Id,
     Title,
@@ -18,7 +18,7 @@ pub enum Format {
     Command,
 }
 
-const FORMATS: [(Format, &str); 6] = [
+pub(super) const FORMATS: [(Format, &str); 6] = [
     (Format::Id, "Copy ID"),
     (Format::Title, "Copy Title"),
     (Format::Line, "Copy ID and Title"),

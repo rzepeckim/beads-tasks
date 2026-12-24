@@ -1,7 +1,6 @@
 //! Modal questions, all `NSAlert` with a stock accessory view.
 
 use super::{Controller, choices, widgets};
-use crate::filter::{Column, Operator, Rule};
 use crate::time;
 use objc2::rc::Retained;
 use objc2::{MainThreadOnly, sel};
@@ -135,40 +134,4 @@ pub fn confirm_bulk(title: &str, c: &Controller) -> bool {
         defaults.setBool_forKey(true, &key);
     }
     agreed
-}
-
-/// Operator and value of a column filter, or `None` when cancelled.
-pub fn filter_rule(column: Column, draft: Option<&Rule>, c: &Controller) -> Option<Rule> {
-    let alert = alert(&format!("Filter by {}", column.title()), "", c);
-    let view = NSView::initWithFrame(NSView::alloc(c.mtm()), rect(360.0, 24.0));
-    let operators = column.operators();
-    let popup = NSPopUpButton::initWithFrame_pullsDown(
-        NSPopUpButton::alloc(c.mtm()),
-        rect(130.0, 24.0),
-        false,
-    );
-    for operator in operators {
-        popup.addItemWithTitle(&NSString::from_str(operator.title()));
-    }
-    let field = input(column.hint(), rect(220.0, 24.0), c);
-    field.setFrameOrigin(NSPoint::new(140.0, 0.0));
-    if let Some(rule) = draft {
-        let index = operators.iter().position(|&o| o == rule.operator);
-        popup.selectItemAtIndex(index.unwrap_or(0) as isize);
-        field.setStringValue(&NSString::from_str(&rule.value));
-    }
-    view.addSubview(&popup);
-    view.addSubview(&field);
-    alert.setAccessoryView(Some(&view));
-    alert.window().setInitialFirstResponder(Some(&field));
-    if !ask(&alert, "Filter") {
-        return None;
-    }
-    let index = popup.indexOfSelectedItem().max(0) as usize;
-    let operator = operators.get(index).copied().unwrap_or(Operator::Contains);
-    Some(Rule::new(
-        column,
-        operator,
-        &field.stringValue().to_string(),
-    ))
 }

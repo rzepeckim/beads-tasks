@@ -11,6 +11,7 @@ mod filters;
 mod guide;
 mod header;
 mod history;
+mod palette;
 mod row;
 mod settings;
 #[cfg(debug_assertions)]
@@ -134,6 +135,8 @@ struct State {
     reveal: Option<String>,
     /// Column filters on top of the segment and the search.
     rules: Vec<Rule>,
+    /// What the filter bar currently shows, to rebuild it only on change.
+    rules_drawn: Option<String>,
     trail: Trail,
 }
 
@@ -191,6 +194,7 @@ struct Ivars {
     pending: Cell<usize>,
     writer: OnceCell<dispatch2::DispatchRetained<DispatchQueue>>,
     activity: OnceCell<Retained<history::History>>,
+    palette: OnceCell<Retained<palette::Palette>>,
     guide: RefCell<Option<Retained<NSWindow>>>,
     page: Cell<usize>,
     form: RefCell<Option<std::rc::Rc<compose::Form>>>,
@@ -291,6 +295,14 @@ define_class!(
     }
 
     unsafe impl NSControlTextEditingDelegate for Controller {
+        #[unsafe(method(controlTextDidChange:))]
+        fn text_changed(&self, notification: &NSNotification) {
+            let control = notification.object().and_then(|o| o.downcast::<NSControl>().ok());
+            if let Some(control) = control {
+                self.filter_typed(&control);
+            }
+        }
+
         #[unsafe(method(controlTextDidEndEditing:))]
         fn text_ended(&self, notification: &NSNotification) {
             let control = notification.object().and_then(|o| o.downcast::<NSControl>().ok());
@@ -740,10 +752,21 @@ define_class!(
             }
         }
 
+        #[unsafe(method(addFilter:))]
+        fn add_filter(&self, _: Option<&AnyObject>) {
+            self.show_window();
+            self.add_filter_menu();
+        }
+
+        #[unsafe(method(showPalette:))]
+        fn show_palette_action(&self, _: Option<&AnyObject>) {
+            self.show_palette();
+        }
+
         #[unsafe(method(filterButton:))]
         fn filter_button(&self, sender: &NSControl) {
             if let Some(command) = sender.identifier() {
-                self.filter_command(&command.to_string());
+                self.filter_press(&command.to_string(), sender);
             }
         }
 
@@ -1192,7 +1215,7 @@ impl Controller {
             &NSString::from_str(SEARCH_ITEM),
         );
         let field = search.searchField();
-        field.setPlaceholderString(Some(ns_string!("Search tasks")));
+        field.setPlaceholderString(Some(ns_string!("Search this list")));
         self.target(&field, sel!(searchChanged:));
 
         let ui = Ui {

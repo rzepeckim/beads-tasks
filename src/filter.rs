@@ -67,6 +67,51 @@ impl Column {
         })
     }
 
+    /// Columns with a known set of values, picked from a list. Their `is` and
+    /// `is not` take several values at once.
+    pub fn choosable(self) -> bool {
+        matches!(
+            self,
+            Column::Status
+                | Column::Priority
+                | Column::Sprint
+                | Column::Type
+                | Column::Assignee
+                | Column::Labels
+        )
+    }
+
+    /// The values the project offers for a choosable column.
+    pub fn values(self, snapshot: &Snapshot) -> Vec<String> {
+        let used = |read: fn(&Issue) -> &[String]| {
+            let mut list: Vec<String> = snapshot.issues.iter().flat_map(read).cloned().collect();
+            list.sort();
+            list.dedup();
+            list
+        };
+        match self {
+            Column::Status => ["open", "in_progress", "blocked", "deferred", "closed"]
+                .map(String::from)
+                .to_vec(),
+            Column::Priority => (0..5).map(|p| p.to_string()).collect(),
+            Column::Sprint => snapshot
+                .sprints()
+                .iter()
+                .map(|s| s.label.trim_start_matches("sprint-").to_string())
+                .collect(),
+            Column::Type => used(|i| std::slice::from_ref(&i.issue_type)),
+            Column::Assignee => used(|i| std::slice::from_ref(&i.assignee))
+                .into_iter()
+                .filter(|a| !a.is_empty())
+                .collect(),
+            Column::Labels => used(|i| &i.labels)
+                .into_iter()
+                .filter(|l| !l.starts_with("sprint-"))
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+
     pub fn operators(self) -> &'static [Operator] {
         use Operator::*;
         match self {
@@ -74,6 +119,7 @@ impl Column {
                 &[Is, IsNot, Less, AtMost, More, AtLeast]
             }
             Column::Started => &[Contains, More, Less, Regex],
+            _ if self.choosable() => &[Is, IsNot],
             _ => &[Contains, Is, IsNot, Regex],
         }
     }
@@ -183,12 +229,38 @@ impl Rule {
         }
     }
 
-    /// Why the rule cannot be applied, for the dialog that creates it.
+    /// The single values of a rule that allows several.
+    pub fn choices(&self) -> Vec<&str> {
+        self.value
+            .split(',')
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+            .collect()
+    }
+
+    /// Adds the value, or takes it away when the rule already has it.
+    pub fn toggle(&mut self, value: &str) {
+        let mut list = self.choices();
+        match list.iter().position(|v| *v == value) {
+            Some(i) => {
+                list.remove(i);
+            }
+            None => list.push(value),
+        }
+        self.value = list.join(", ");
+    }
+
+    /// Why the rule cannot be applied yet.
     pub fn problem(&self) -> Option<String> {
         let numeric = matches!(self.column, Column::Priority | Column::Step | Column::Time);
         if self.value.is_empty() {
             Some("Enter a value to filter by.".into())
-        } else if numeric && number(self.column, &self.value).is_none() {
+        } else if numeric
+            && self
+                .choices()
+                .iter()
+                .any(|v| number(self.column, v).is_none())
+        {
             Some(format!("Expected {}.", self.column.hint()))
         } else if self.operator == Operator::Regex && expression(&self.value).is_none() {
             Some("The regular expression is not valid.".into())
@@ -197,16 +269,15 @@ impl Rule {
         }
     }
 
-    pub fn describe(&self) -> String {
-        let value = match self.column {
-            Column::Priority => format!("P{}", self.value.trim_start_matches(['p', 'P'])),
-            _ => self.value.clone(),
-        };
-        format!("{} {} {value}", self.column.title(), self.operator.title())
-    }
-
     pub fn matches(&self, snapshot: &Snapshot, issue: &Issue, now: i64) -> bool {
         use Operator::*;
+        // A filter still being typed hides nothing.
+        if self.problem().is_some() {
+            return true;
+        }
+        if matches!(self.operator, Is | IsNot) && self.column.choosable() {
+            return self.any(snapshot, issue) == (self.operator == Is);
+        }
         if let Some(wanted) = number(self.column, &self.value)
             && matches!(self.column, Column::Priority | Column::Step | Column::Time)
         {
@@ -226,11 +297,7 @@ impl Rule {
         let text = self.column.text(snapshot, issue);
         let lower = text.to_lowercase();
         let wanted = self.value.to_lowercase();
-        // A task can carry several labels or sprints; "is" matches any of them.
-        let equals = || match self.column {
-            Column::Labels | Column::Sprint => lower.split([' ', ',']).any(|part| part == wanted),
-            _ => lower == wanted,
-        };
+        let equals = || lower == wanted;
         match self.operator {
             Contains => lower.contains(&wanted),
             Is => equals(),
@@ -247,6 +314,27 @@ impl Rule {
             AtMost => !lower.is_empty() && lower <= wanted,
             AtLeast => lower >= wanted,
         }
+    }
+}
+
+impl Rule {
+    /// Whether the task has any of the listed values.
+    fn any(&self, snapshot: &Snapshot, issue: &Issue) -> bool {
+        let choices = self.choices();
+        if self.column == Column::Priority {
+            return choices
+                .iter()
+                .any(|v| number(self.column, v) == Some(issue.priority));
+        }
+        let text = self.column.text(snapshot, issue).to_lowercase();
+        // A task can carry several labels or sprints.
+        let parts: Vec<&str> = match self.column {
+            Column::Labels | Column::Sprint => text.split([' ', ',']).collect(),
+            _ => vec![&text],
+        };
+        choices
+            .iter()
+            .any(|v| parts.contains(&v.to_lowercase().as_str()))
     }
 }
 
@@ -332,6 +420,25 @@ mod tests {
         assert_eq!(passing(Column::Priority, AtLeast, "3"), ["x-2", "x-3"]);
         assert_eq!(number(Column::Time, "2h"), Some(120));
         assert_eq!(number(Column::Time, "3d"), Some(4320));
+    }
+
+    #[test]
+    fn several_values_match_any_of_them() {
+        use Operator::*;
+        assert_eq!(passing(Column::Priority, Is, "1, 3"), ["x-1", "x-2", "x-3"]);
+        assert_eq!(passing(Column::Priority, IsNot, "3"), ["x-1"]);
+        assert_eq!(passing(Column::Sprint, Is, "s01, s02"), ["x-1", "x-2"]);
+        let mut rule = Rule::new(Column::Status, Is, "open");
+        rule.toggle("closed");
+        assert_eq!(rule.value, "open, closed");
+        rule.toggle("open");
+        assert_eq!(rule.value, "closed");
+    }
+
+    #[test]
+    fn unfinished_filters_hide_nothing() {
+        assert_eq!(passing(Column::Title, Operator::Contains, "").len(), 3);
+        assert_eq!(passing(Column::Time, Operator::More, "soon").len(), 3);
     }
 
     #[test]

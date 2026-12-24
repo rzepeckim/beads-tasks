@@ -26,6 +26,8 @@ shot light "" hb-b1 light
 shot detail inspector hb-b1
 shot detail-light inspector hb-b1 light
 shot filter filter hb-b1
+shot palette palette hb-b1
+BEADS_SNAPSHOT_QUERY=offline shot palette-search palette hb-b1
 shot sprint sprintview hb-b3
 shot multi multi,inspector hb-b5
 shot compose task hb-b1
