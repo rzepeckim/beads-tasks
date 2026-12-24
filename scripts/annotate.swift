@@ -36,6 +36,21 @@ let notes: [String: [Note]] = [
     "activity": [],
 ]
 
+// The part of each picture worth showing, in the same 2000 point wide space.
+let crops: [String: CGRect] = [
+    "main": CGRect(x: 0, y: 0, width: 2000, height: 850),
+    "light": CGRect(x: 0, y: 0, width: 2000, height: 850),
+    "sprint": CGRect(x: 0, y: 0, width: 2000, height: 1125),
+    "multi": CGRect(x: 364, y: 0, width: 1636, height: 940),
+    "filter": CGRect(x: 364, y: 0, width: 1636, height: 540),
+    "detail": CGRect(x: 364, y: 0, width: 1636, height: 1212),
+    "detail-light": CGRect(x: 364, y: 0, width: 1636, height: 1212),
+    "compose": CGRect(x: 520, y: 40, width: 960, height: 760),
+    "new-sprint": CGRect(x: 520, y: 40, width: 960, height: 890),
+    "compose-more": CGRect(x: 520, y: 40, width: 960, height: 1170),
+    "guide": CGRect(x: 520, y: 40, width: 960, height: 700),
+]
+
 // Sheets are saved on their own; put them back over their window.
 let sheets = ["compose", "compose-more", "new-sprint", "guide"]
 
@@ -66,9 +81,26 @@ func render(_ name: String, width: Int, height: Int, draw: (CGContext) -> Void) 
         bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
     NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
     draw(context)
-    let rep = NSBitmapImageRep(cgImage: context.makeImage()!)
+    var image = context.makeImage()!
+    if let crop = crops[name] {
+        let scale = CGFloat(width) / 2000
+        image = image.cropping(to: crop.applying(CGAffineTransform(scaleX: scale, y: scale)).integral)!
+    }
+    let rep = NSBitmapImageRep(cgImage: rounded(image))
     try! rep.representation(using: .png, properties: [:])!
         .write(to: destination.appendingPathComponent("\(name).png"))
+}
+
+func rounded(_ image: CGImage) -> CGImage {
+    let frame = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+    let context = CGContext(
+        data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
+        space: CGColorSpace(name: CGColorSpace.sRGB)!,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    context.addPath(CGPath(roundedRect: frame, cornerWidth: 26, cornerHeight: 26, transform: nil))
+    context.clip()
+    context.draw(image, in: frame)
+    return context.makeImage()!
 }
 
 func annotate(_ note: Note, in context: CGContext, scale: CGFloat, height: CGFloat) {
