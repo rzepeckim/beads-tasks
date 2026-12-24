@@ -195,7 +195,7 @@ struct Ivars {
     writer: OnceCell<dispatch2::DispatchRetained<DispatchQueue>>,
     activity: OnceCell<Retained<history::History>>,
     palette: OnceCell<Retained<palette::Palette>>,
-    guide: RefCell<Option<Retained<NSWindow>>>,
+    guide: RefCell<Option<Retained<NSPopover>>>,
     page: Cell<usize>,
     form: RefCell<Option<std::rc::Rc<compose::Form>>>,
     #[cfg(debug_assertions)]
@@ -232,9 +232,7 @@ define_class!(
             self.restore_projects();
             #[cfg(debug_assertions)]
             snapshot::schedule(self);
-            if std::env::var_os("BEADS_SNAPSHOT").is_none() {
-                self.show_guide_once();
-            }
+            self.show_guide_once();
             unsafe {
                 NSTimer::scheduledTimerWithTimeInterval_target_selector_userInfo_repeats(
                     4.0,
@@ -823,6 +821,11 @@ define_class!(
         #[unsafe(method(guideBack:))]
         fn guide_back(&self, _: Option<&AnyObject>) {
             self.guide_page(self.ivars().page.get().saturating_sub(1));
+        }
+
+        #[unsafe(method(guideTry:))]
+        fn guide_try_action(&self, _: Option<&AnyObject>) {
+            self.guide_try();
         }
 
         #[unsafe(method(guideSkip:))]
@@ -1561,6 +1564,9 @@ impl Controller {
         }
         if again {
             self.load(index);
+        }
+        if current {
+            self.show_guide_once();
         }
     }
 

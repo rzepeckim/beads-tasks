@@ -69,6 +69,9 @@ pub fn write(controller: &Controller) {
         _ => &**main,
     };
     render(window, &path);
+    if let Some(bubble) = controller.guide_window() {
+        render(&bubble, &path.replace(".png", ".sheet.png"));
+    }
     if let Some(sheet) = main.attachedSheet() {
         render(&sheet, &path.replace(".png", ".sheet.png"));
     }

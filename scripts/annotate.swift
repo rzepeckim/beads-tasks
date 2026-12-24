@@ -19,8 +19,9 @@ let notes: [String: [Note]] = [
         Note(text: "Sprints and their progress", label: CGPoint(x: 180, y: 640), target: CGPoint(x: 160, y: 545)),
     ],
     "filter": [
-        Note(text: "Right-click a header to filter", label: CGPoint(x: 1310, y: 327), target: CGPoint(x: 765, y: 283)),
-        Note(text: "Numbers, text or regular expressions", label: CGPoint(x: 1330, y: 233), target: CGPoint(x: 1000, y: 233)),
+        Note(text: "F adds a filter", label: CGPoint(x: 500, y: 612), target: CGPoint(x: 436, y: 260)),
+        Note(text: "Click any part to change it", label: CGPoint(x: 900, y: 612), target: CGPoint(x: 642, y: 260)),
+        Note(text: "Text, numbers or regular expressions", label: CGPoint(x: 1450, y: 612), target: CGPoint(x: 1010, y: 260)),
     ],
     "detail": [
         Note(text: "Edit any field in place", label: CGPoint(x: 1190, y: 880), target: CGPoint(x: 1500, y: 390)),
@@ -42,17 +43,16 @@ let crops: [String: CGRect] = [
     "light": CGRect(x: 0, y: 0, width: 2000, height: 877),
     "sprint": CGRect(x: 0, y: 0, width: 2000, height: 1125),
     "multi": CGRect(x: 364, y: 0, width: 1636, height: 940),
-    "filter": CGRect(x: 364, y: 0, width: 1636, height: 570),
+    "filter": CGRect(x: 364, y: 0, width: 1636, height: 660),
     "detail": CGRect(x: 364, y: 0, width: 1636, height: 1212),
     "detail-light": CGRect(x: 364, y: 0, width: 1636, height: 1212),
     "compose": CGRect(x: 520, y: 40, width: 960, height: 760),
     "new-sprint": CGRect(x: 520, y: 40, width: 960, height: 890),
     "compose-more": CGRect(x: 520, y: 40, width: 960, height: 1170),
-    "guide": CGRect(x: 520, y: 40, width: 960, height: 700),
 ]
 
 // Sheets are saved on their own; put them back over their window.
-let sheets = ["compose", "compose-more", "new-sprint", "guide"]
+let sheets = ["compose", "compose-more", "new-sprint", "palette"]
 
 let arguments = CommandLine.arguments
 guard arguments.count == 3 else {
