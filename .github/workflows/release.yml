@@ -1,0 +1,23 @@
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - run: cargo test --locked
+      - run: TARGETS="aarch64-apple-darwin x86_64-apple-darwin" scripts/bundle.sh
+      - name: Package
+        working-directory: dist
+        run: |
+          ditto -c -k --keepParent "Beads Tasks.app" Beads-Tasks.zip
+          shasum -a 256 Beads-Tasks.zip > Beads-Tasks.zip.sha256
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/Beads-Tasks.zip dist/Beads-Tasks.zip.sha256 --title "Beads Tasks ${GITHUB_REF_NAME#v}" --generate-notes
