@@ -70,6 +70,8 @@ impl Issue {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Filter {
     Queue,
+    InProgress,
+    ToDo,
     Blocked,
     Deferred,
     Done,
@@ -77,8 +79,10 @@ pub enum Filter {
 }
 
 impl Filter {
-    pub const ALL: [Filter; 5] = [
+    pub const ALL: [Filter; 7] = [
         Filter::Queue,
+        Filter::InProgress,
+        Filter::ToDo,
         Filter::Blocked,
         Filter::Deferred,
         Filter::Done,
@@ -88,6 +92,8 @@ impl Filter {
     pub fn title(self) -> &'static str {
         match self {
             Filter::Queue => "Queue",
+            Filter::InProgress => "In progress",
+            Filter::ToDo => "To do",
             Filter::Blocked => "Blocked",
             Filter::Deferred => "Deferred",
             Filter::Done => "Done",
@@ -300,6 +306,12 @@ impl Snapshot {
                     || self.queue.contains_key(&issue.id)
                     || self.steps.contains_key(&issue.id)
             }
+            Filter::InProgress => issue.status == "in_progress",
+            // Still to happen and free to start.
+            Filter::ToDo => {
+                !matches!(issue.status.as_str(), "closed" | "in_progress" | "deferred")
+                    && !self.is_blocked(&issue.id)
+            }
             Filter::Blocked => self.is_blocked(&issue.id),
             Filter::Deferred => issue.status == "deferred",
             Filter::Done => issue.status == "closed",
@@ -413,7 +425,7 @@ impl Snapshot {
         let count = |filter| self.count(filter, sprint);
         let active = self.in_progress(sprint);
         let blocked = count(Filter::Blocked);
-        let (done, total) = (count(Filter::Done), count(Filter::All));
+        let done = count(Filter::Done);
         let deferred = count(Filter::Deferred);
         let sprints = if sprint.is_none() {
             self.sprints()
@@ -423,8 +435,7 @@ impl Snapshot {
         Figures {
             done,
             in_progress: active.len(),
-            // Everything else that still has to happen and is free to start.
-            to_do: total.saturating_sub(done + active.len() + deferred + blocked),
+            to_do: count(Filter::ToDo),
             blocked,
             deferred,
             longest: active.first().and_then(|i| i.elapsed(now)),
@@ -724,6 +735,9 @@ mod tests {
         );
         assert_eq!((f.longest, f.sprints_done, f.sprints), (Some(600), 1, 2));
         assert_eq!(s.unfinished(), 3);
+        // Each tile lists exactly the tasks its figure counts.
+        assert_eq!(s.count(Filter::InProgress, None), f.in_progress);
+        assert_eq!(s.count(Filter::ToDo, None), f.to_do);
 
         // Closing the blocker frees the task behind it.
         s.edit("c", |i| i.status = "closed".into());

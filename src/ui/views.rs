@@ -103,8 +103,7 @@ pub struct List {
     pub view: Retained<NSView>,
     pub notice: Retained<NSTextField>,
     pub bar: Retained<Bar>,
-    pub chips: Retained<NSStackView>,
-    pub filters: Retained<NSSegmentedControl>,
+    pub tiles: Retained<NSStackView>,
     pub table: Retained<NSTableView>,
     pub empty: Retained<NSTextField>,
     pub rules: Retained<NSStackView>,
@@ -118,25 +117,15 @@ pub fn list(mtm: MainThreadMarker) -> List {
     notice.setHidden(true);
 
     let bar = Bar::new(mtm);
-    let chips = NSStackView::stackViewWithViews(&NSArray::new(), mtm);
-    chips.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-    chips.setSpacing(14.0);
-    // Chips that do not fit are clipped rather than widening the list.
-    chips.setClippingResistancePriority_forOrientation(
+    let tiles = NSStackView::stackViewWithViews(&NSArray::new(), mtm);
+    tiles.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
+    tiles.setDistribution(NSStackViewDistribution::FillEqually);
+    tiles.setSpacing(6.0);
+    // Tiles get narrower with the list instead of widening it.
+    tiles.setClippingResistancePriority_forOrientation(
         250.0,
         NSLayoutConstraintOrientation::Horizontal,
     );
-
-    let filters =
-        NSSegmentedControl::initWithFrame(NSSegmentedControl::alloc(mtm), rect(400.0, 24.0));
-    filters.setSegmentCount(crate::model::Filter::ALL.len() as isize);
-    filters.setTrackingMode(NSSegmentSwitchTracking::SelectOne);
-    filters.setControlSize(NSControlSize::Small);
-    filters.setFont(Some(&NSFont::systemFontOfSize(11.0)));
-    for (i, filter) in crate::model::Filter::ALL.iter().enumerate() {
-        filters.setLabel_forSegment(&NSString::from_str(filter.title()), i as isize);
-    }
-    filters.setSelectedSegment(0);
 
     let table = TaskTable::new(rect(600.0, 400.0), mtm).into_super();
     for (identifier, header, width, min_width, sortable) in COLUMNS {
@@ -188,7 +177,7 @@ pub fn list(mtm: MainThreadMarker) -> List {
     rules.setHidden(true);
 
     // A stack view closes the gap when the overview is hidden.
-    let parts: [&NSView; 5] = [&notice, &chips, &bar, &filters, &rules];
+    let parts: [&NSView; 4] = [&notice, &tiles, &bar, &rules];
     let header = NSStackView::stackViewWithViews(&NSArray::from_slice(&parts), mtm);
     header.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
     header.setAlignment(NSLayoutAttribute::Leading);
@@ -206,10 +195,6 @@ pub fn list(mtm: MainThreadMarker) -> List {
             NSLayoutConstraintOrientation::Horizontal,
         );
     }
-    filters.setContentCompressionResistancePriority_forOrientation(
-        490.0,
-        NSLayoutConstraintOrientation::Horizontal,
-    );
     let safe = view.safeAreaLayoutGuide();
     pin(&[
         header
@@ -224,7 +209,7 @@ pub fn list(mtm: MainThreadMarker) -> List {
         notice
             .widthAnchor()
             .constraintLessThanOrEqualToAnchor(&header.widthAnchor()),
-        chips
+        tiles
             .widthAnchor()
             .constraintLessThanOrEqualToAnchor(&header.widthAnchor()),
         rules
@@ -258,8 +243,7 @@ pub fn list(mtm: MainThreadMarker) -> List {
         view,
         notice,
         bar,
-        chips,
-        filters,
+        tiles,
         table,
         empty,
         rules,

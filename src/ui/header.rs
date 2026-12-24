@@ -1,22 +1,50 @@
-//! Figures above the task list: one segmented bar and a chip per state.
+//! Above the task list: a tile per filter and a segmented progress bar.
+//! Both switch the list to the state that is clicked.
 
 use super::{Controller, widgets};
-use crate::model::Figures;
+use crate::model::{Figures, Filter};
 use crate::time;
 use objc2::rc::Retained;
-use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
-use objc2_app_kit::{NSBezierPath, NSColor, NSStackView, NSView};
-use objc2_foundation::{NSPoint, NSRect, NSSize};
-use std::cell::RefCell;
+use objc2::runtime::AnyObject;
+use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
+use objc2_app_kit::{
+    NSAccessibility, NSBezierPath, NSButton, NSColor, NSControl, NSCursor, NSEvent, NSFont,
+    NSFontAttributeName, NSForegroundColorAttributeName, NSImage, NSStackView, NSStringDrawing,
+    NSUserInterfaceItemIdentification, NSView,
+};
+use objc2_foundation::{NSDictionary, NSPoint, NSRect, NSSize, NSString, ns_string};
+use std::cell::{OnceCell, RefCell};
 
-const HEIGHT: f64 = 8.0;
+/// Height of the bar's click target and of the line drawn in it.
+const TARGET: f64 = 16.0;
+const LINE: f64 = 8.0;
+const TILE: f64 = 52.0;
 
+/// (tasks, colour, command) for each state, left to right.
 #[derive(Default)]
-pub struct Parts(RefCell<Vec<(f64, Retained<NSColor>)>>);
+pub struct Parts(RefCell<Vec<(f64, Retained<NSColor>, &'static str)>>);
+
+impl Parts {
+    /// Start and width of every non-empty part across `full` points.
+    fn spans(&self, full: f64) -> Vec<(f64, f64, Retained<NSColor>, &'static str)> {
+        let parts = self.0.borrow();
+        let total: f64 = parts.iter().map(|p| p.0).sum();
+        let mut x = 0.0;
+        parts
+            .iter()
+            .filter(|p| p.0 > 0.0)
+            .map(|(count, color, command)| {
+                let width = (full * count / total).max(2.0);
+                x += width;
+                (x - width, width, color.clone(), *command)
+            })
+            .collect()
+    }
+}
 
 define_class!(
-    // SAFETY: only overrides drawing and sizing of NSView; no Drop.
-    #[unsafe(super(NSView))]
+    // SAFETY: overrides drawing, sizing, cursor and clicks of NSControl; no Drop.
+    #[unsafe(super(NSControl))]
     #[thread_kind = MainThreadOnly]
     #[ivars = Parts]
     pub struct Bar;
@@ -24,27 +52,41 @@ define_class!(
     impl Bar {
         #[unsafe(method(drawRect:))]
         fn draw(&self, _: NSRect) {
-            let size = self.bounds().size;
-            let area = NSRect::new(NSPoint::new(0.0, 0.0), size);
+            let width = self.bounds().size.width;
+            let y = (self.bounds().size.height - LINE) / 2.0;
+            let area = NSRect::new(NSPoint::new(0.0, y), NSSize::new(width, LINE));
             NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(area, 4.0, 4.0).addClip();
             NSColor::quaternaryLabelColor().setFill();
             NSBezierPath::fillRect(area);
-            let parts = self.ivars().0.borrow();
-            let total: f64 = parts.iter().map(|p| p.0).sum();
-            let mut x = 0.0;
-            for (count, color) in parts.iter().filter(|p| p.0 > 0.0) {
-                let width = (size.width * count / total).max(2.0);
+            for (x, part, color, _) in self.ivars().spans(width) {
                 color.setFill();
                 // A hairline gap keeps neighbouring states apart.
-                let part = NSSize::new((width - 1.5).max(1.0), size.height);
-                NSBezierPath::fillRect(NSRect::new(NSPoint::new(x, 0.0), part));
-                x += width;
+                let size = NSSize::new((part - 1.5).max(1.0), LINE);
+                NSBezierPath::fillRect(NSRect::new(NSPoint::new(x, y), size));
             }
+        }
+
+        #[unsafe(method(mouseDown:))]
+        fn mouse_down(&self, event: &NSEvent) {
+            let at = self.convertPoint_fromView(event.locationInWindow(), None).x;
+            let spans = self.ivars().spans(self.bounds().size.width);
+            let Some(&(.., command)) = spans.iter().find(|(x, w, ..)| at >= *x && at < x + w)
+            else {
+                return;
+            };
+            self.setIdentifier(Some(&NSString::from_str(command)));
+            // SAFETY: action and target are the ones set on this control.
+            unsafe { self.sendAction_to(self.action(), self.target().as_deref()) };
+        }
+
+        #[unsafe(method(resetCursorRects))]
+        fn cursor_rects(&self) {
+            self.addCursorRect_cursor(self.bounds(), &NSCursor::pointingHandCursor());
         }
 
         #[unsafe(method(intrinsicContentSize))]
         fn intrinsic(&self) -> NSSize {
-            NSSize::new(-1.0, HEIGHT)
+            NSSize::new(-1.0, TARGET)
         }
     }
 );
@@ -53,74 +95,178 @@ impl Bar {
     pub fn new(mtm: MainThreadMarker) -> Retained<Self> {
         let this = Self::alloc(mtm).set_ivars(Parts::default());
         // SAFETY: plain NSView init.
-        unsafe { msg_send![super(this), init] }
+        let this: Retained<Self> = unsafe { msg_send![super(this), init] };
+        this.setToolTip(Some(ns_string!("Click a colour to show those tasks")));
+        this
     }
 }
 
-/// Redraws the bar and the chips; a chip switches the list to its state.
-pub fn show(bar: &Bar, chips: &NSStackView, figures: &Figures, c: &Controller) {
+pub struct Face {
+    icon: Option<Retained<NSImage>>,
+    selected_icon: Option<Retained<NSImage>>,
+    figure: Retained<NSString>,
+    title: Retained<NSString>,
+    selected: bool,
+}
+
+define_class!(
+    // SAFETY: only overrides drawing and sizing of NSButton; no Drop.
+    #[unsafe(super(NSButton))]
+    #[thread_kind = MainThreadOnly]
+    #[ivars = OnceCell<Face>]
+    pub struct Tile;
+
+    impl Tile {
+        #[unsafe(method(drawRect:))]
+        fn draw(&self, _: NSRect) {
+            let Some(face) = self.ivars().get() else {
+                return;
+            };
+            let bounds = self.bounds();
+            let (width, height) = (bounds.size.width, bounds.size.height);
+            let fill = if face.selected {
+                NSColor::controlAccentColor()
+            } else if self.isHighlighted() {
+                NSColor::tertiaryLabelColor()
+            } else {
+                NSColor::quaternaryLabelColor()
+            };
+            fill.setFill();
+            NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(bounds, 10.0, 10.0).fill();
+            let (ink, quiet) = if face.selected {
+                let white = NSColor::alternateSelectedControlTextColor();
+                (white.clone(), white)
+            } else {
+                (NSColor::labelColor(), NSColor::secondaryLabelColor())
+            };
+            // Buttons are flipped: y grows downwards.
+            let icon = if face.selected { &face.selected_icon } else { &face.icon };
+            if let Some(icon) = icon {
+                let size = icon.size();
+                icon.drawInRect(NSRect::new(NSPoint::new(9.0, 8.0), size));
+            }
+            let figure = attributes(&NSFont::monospacedDigitSystemFontOfSize_weight(18.0, 0.4), &ink);
+            // SAFETY: the dictionary holds a font and a colour under their keys.
+            unsafe {
+                let size = face.figure.sizeWithAttributes(Some(&figure));
+                let x = (width - size.width - 9.0).max(30.0);
+                face.figure.drawAtPoint_withAttributes(NSPoint::new(x, 6.0), Some(&figure));
+                let title = attributes(&NSFont::systemFontOfSize_weight(11.0, 0.23), &quiet);
+                let line = NSRect::new(NSPoint::new(9.0, height - 20.0), NSSize::new(width - 14.0, 15.0));
+                face.title.drawInRect_withAttributes(line, Some(&title));
+            }
+        }
+
+        #[unsafe(method(intrinsicContentSize))]
+        fn intrinsic(&self) -> NSSize {
+            NSSize::new(-1.0, TILE)
+        }
+    }
+);
+
+fn attributes(font: &NSFont, color: &NSColor) -> Retained<NSDictionary<NSString, AnyObject>> {
+    let values: [&AnyObject; 2] = [font, color];
+    // SAFETY: AppKit's attribute names are constant strings.
+    let keys = unsafe { [NSFontAttributeName, NSForegroundColorAttributeName] };
+    NSDictionary::from_slices(&keys, &values)
+}
+
+/// A clickable figure; without a command it only informs.
+fn tile(
+    icon: &str,
+    color: &NSColor,
+    figure: &str,
+    title: &str,
+    command: &str,
+    selected: bool,
+    c: &Controller,
+) -> Retained<Tile> {
+    let this = Tile::alloc(c.mtm()).set_ivars(OnceCell::new());
+    // SAFETY: plain NSView init.
+    let this: Retained<Tile> = unsafe { msg_send![super(this), init] };
+    let _ = this.ivars().set(Face {
+        icon: widgets::tinted(icon, color),
+        selected_icon: widgets::tinted(icon, &NSColor::alternateSelectedControlTextColor()),
+        figure: NSString::from_str(figure),
+        title: NSString::from_str(title),
+        selected,
+    });
+    this.setBordered(false);
+    this.setTitle(ns_string!(""));
+    let spoken = NSString::from_str(&format!("{title}: {figure}"));
+    this.setAccessibilityLabel(Some(&spoken));
+    this.setToolTip(Some(&spoken));
+    if command.is_empty() {
+        this.setEnabled(false);
+    } else {
+        this.setIdentifier(Some(&NSString::from_str(command)));
+        // SAFETY: the controller outlives its views and answers `run:`.
+        unsafe {
+            this.setTarget(Some(c));
+            this.setAction(Some(sel!(run:)));
+        }
+    }
+    widgets::shrinkable(&this);
+    this
+}
+
+/// Redraws the bar and the tiles for the task list shown with `filter`.
+pub fn show(
+    bar: &Bar,
+    tiles: &NSStackView,
+    figures: &Figures,
+    counts: &[usize; Filter::ALL.len()],
+    filter: Filter,
+    c: &Controller,
+) {
     let done = NSColor::systemGreenColor();
     let active = NSColor::systemBlueColor();
     let blocked = NSColor::systemOrangeColor();
     let to_do = NSColor::systemGrayColor();
-    let deferred = NSColor::tertiaryLabelColor();
+    let deferred = NSColor::systemPurpleColor();
     *bar.ivars().0.borrow_mut() = vec![
-        (figures.done as f64, done.clone()),
-        (figures.in_progress as f64, active.clone()),
-        (figures.blocked as f64, blocked.clone()),
-        (figures.to_do as f64, to_do.clone()),
-        (figures.deferred as f64, deferred.clone()),
+        (figures.done as f64, done.clone(), "filter=done"),
+        (
+            figures.in_progress as f64,
+            active.clone(),
+            "filter=in progress",
+        ),
+        (figures.blocked as f64, blocked.clone(), "filter=blocked"),
+        (figures.to_do as f64, to_do.clone(), "filter=to do"),
+        (figures.deferred as f64, deferred.clone(), "filter=deferred"),
     ];
-    bar.setNeedsDisplay(true);
+    NSView::setNeedsDisplay(bar, true);
+    if let Some(window) = bar.window() {
+        window.invalidateCursorRectsForView(bar);
+    }
 
-    for view in chips.arrangedSubviews().iter() {
+    for view in tiles.arrangedSubviews().iter() {
         view.removeFromSuperview();
     }
-    let running = match figures.longest {
-        Some(age) if figures.in_progress > 0 => format!(
-            "{} in progress · {}",
-            figures.in_progress,
-            time::duration(age)
-        ),
-        _ => format!("{} in progress", figures.in_progress),
-    };
-    let mut list = vec![
-        (
-            "checkmark.circle.fill",
-            &done,
-            format!("{} done", figures.done),
-            "filter=done",
-        ),
-        ("circle.lefthalf.filled", &active, running, "filter=queue"),
-        (
-            "circle",
-            &to_do,
-            format!("{} to do", figures.to_do),
-            "filter=queue",
-        ),
-        (
-            "lock.fill",
-            &blocked,
-            format!("{} blocked", figures.blocked),
-            "filter=blocked",
-        ),
-        (
-            "moon.zzz",
-            &deferred,
-            format!("{} deferred", figures.deferred),
-            "filter=deferred",
-        ),
-    ];
-    if figures.sprints > 0 {
-        let sprints = format!("{}/{} sprints", figures.sprints_done, figures.sprints);
-        list.push(("flag.fill", &to_do, sprints, ""));
-    }
-    for (icon, color, title, command) in list {
-        let chip = widgets::link(&title, None, command, c);
-        if let Some(image) = widgets::tinted(icon, color) {
-            chip.setImage(Some(&image));
-            chip.setImagePosition(objc2_app_kit::NSCellImagePosition::ImageLeading);
+    let accent = NSColor::controlAccentColor();
+    for (&of, count) in Filter::ALL.iter().zip(counts) {
+        let (icon, color) = match of {
+            Filter::Queue => ("tray.full", &accent),
+            Filter::InProgress => ("circle.lefthalf.filled", &active),
+            Filter::ToDo => ("circle", &to_do),
+            Filter::Blocked => ("lock.fill", &blocked),
+            Filter::Deferred => ("moon.zzz.fill", &deferred),
+            Filter::Done => ("checkmark.circle.fill", &done),
+            Filter::All => ("square.stack", &to_do),
+        };
+        let command = format!("filter={}", of.title().to_lowercase());
+        let count = count.to_string();
+        let view = tile(icon, color, &count, of.title(), &command, of == filter, c);
+        if let (Filter::InProgress, Some(age)) = (of, figures.longest) {
+            let tip = format!("Oldest running for {}", time::duration(age));
+            view.setToolTip(Some(&NSString::from_str(&tip)));
         }
-        chips.addArrangedSubview(&chip);
+        tiles.addArrangedSubview(&view);
+    }
+    if figures.sprints > 0 {
+        let sprints = format!("{}/{}", figures.sprints_done, figures.sprints);
+        let red = NSColor::systemRedColor();
+        let view = tile("flag.fill", &red, &sprints, "Sprints", "", false, c);
+        tiles.addArrangedSubview(&view);
     }
 }
