@@ -1,7 +1,10 @@
 //! Construction of the static view hierarchy. All widgets are stock AppKit.
 
+use super::header::Bar;
+use super::table::TaskTable;
+use super::widgets::pin;
 use objc2::rc::Retained;
-use objc2::{MainThreadMarker, MainThreadOnly, sel};
+use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::*;
 use objc2_foundation::{NSArray, NSPoint, NSRect, NSSize, NSSortDescriptor, NSString, ns_string};
 
@@ -19,11 +22,6 @@ const COLUMNS: [(&str, &str, f64, f64, bool); 8] = [
 
 fn rect(width: f64, height: f64) -> NSRect {
     NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(width, height))
-}
-
-fn pin(constraints: &[Retained<NSLayoutConstraint>]) {
-    let refs: Vec<&NSLayoutConstraint> = constraints.iter().map(|c| &**c).collect();
-    NSLayoutConstraint::activateConstraints(&NSArray::from_slice(&refs));
 }
 
 fn scroll_around(view: &NSView, mtm: MainThreadMarker) -> Retained<NSScrollView> {
@@ -103,26 +101,30 @@ pub fn sidebar(mtm: MainThreadMarker) -> Sidebar {
 
 pub struct List {
     pub view: Retained<NSView>,
-    pub summary: Retained<NSTextField>,
-    pub progress: Retained<NSProgressIndicator>,
+    pub notice: Retained<NSTextField>,
+    pub bar: Retained<Bar>,
+    pub chips: Retained<NSStackView>,
     pub filters: Retained<NSSegmentedControl>,
     pub table: Retained<NSTableView>,
     pub empty: Retained<NSTextField>,
 }
 
 pub fn list(mtm: MainThreadMarker) -> List {
-    let summary = NSTextField::labelWithString(ns_string!(""), mtm);
-    summary.setFont(Some(&NSFont::systemFontOfSize(12.0)));
-    summary.setTextColor(Some(&NSColor::secondaryLabelColor()));
-    summary.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
+    let notice = NSTextField::labelWithString(ns_string!(""), mtm);
+    notice.setFont(Some(&NSFont::systemFontOfSize(12.0)));
+    notice.setTextColor(Some(&NSColor::systemRedColor()));
+    notice.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
+    notice.setHidden(true);
 
-    let progress =
-        NSProgressIndicator::initWithFrame(NSProgressIndicator::alloc(mtm), rect(200.0, 6.0));
-    progress.setStyle(NSProgressIndicatorStyle::Bar);
-    progress.setIndeterminate(false);
-    progress.setControlSize(NSControlSize::Small);
-    progress.setMinValue(0.0);
-    progress.setMaxValue(1.0);
+    let bar = Bar::new(mtm);
+    let chips = NSStackView::stackViewWithViews(&NSArray::new(), mtm);
+    chips.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
+    chips.setSpacing(14.0);
+    // Chips that do not fit are clipped rather than widening the list.
+    chips.setClippingResistancePriority_forOrientation(
+        250.0,
+        NSLayoutConstraintOrientation::Horizontal,
+    );
 
     let filters =
         NSSegmentedControl::initWithFrame(NSSegmentedControl::alloc(mtm), rect(400.0, 24.0));
@@ -135,7 +137,7 @@ pub fn list(mtm: MainThreadMarker) -> List {
     }
     filters.setSelectedSegment(0);
 
-    let table = NSTableView::initWithFrame(NSTableView::alloc(mtm), rect(600.0, 400.0));
+    let table = TaskTable::new(rect(600.0, 400.0), mtm).into_super();
     for (identifier, header, width, min_width, sortable) in COLUMNS {
         let identifier = NSString::from_str(identifier);
         let column = NSTableColumn::initWithIdentifier(NSTableColumn::alloc(mtm), &identifier);
@@ -176,7 +178,7 @@ pub fn list(mtm: MainThreadMarker) -> List {
     empty.setLineBreakMode(NSLineBreakMode::ByWordWrapping);
 
     // A stack view closes the gap when the overview is hidden.
-    let parts: [&NSView; 3] = [&summary, &progress, &filters];
+    let parts: [&NSView; 4] = [&notice, &chips, &bar, &filters];
     let header = NSStackView::stackViewWithViews(&NSArray::from_slice(&parts), mtm);
     header.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
     header.setAlignment(NSLayoutAttribute::Leading);
@@ -188,7 +190,7 @@ pub fn list(mtm: MainThreadMarker) -> List {
         child.setTranslatesAutoresizingMaskIntoConstraints(false);
         view.addSubview(child);
     }
-    for child in [&summary, &empty] {
+    for child in [&notice, &empty] {
         child.setContentCompressionResistancePriority_forOrientation(
             250.0,
             NSLayoutConstraintOrientation::Horizontal,
@@ -209,11 +211,13 @@ pub fn list(mtm: MainThreadMarker) -> List {
         header
             .trailingAnchor()
             .constraintEqualToAnchor_constant(&view.trailingAnchor(), -16.0),
-        summary
+        notice
             .widthAnchor()
             .constraintLessThanOrEqualToAnchor(&header.widthAnchor()),
-        progress
+        chips
             .widthAnchor()
+            .constraintLessThanOrEqualToAnchor(&header.widthAnchor()),
+        bar.widthAnchor()
             .constraintEqualToAnchor(&header.widthAnchor()),
         scroll
             .topAnchor()
@@ -239,8 +243,9 @@ pub fn list(mtm: MainThreadMarker) -> List {
     ]);
     List {
         view,
-        summary,
-        progress,
+        notice,
+        bar,
+        chips,
         filters,
         table,
         empty,
@@ -249,27 +254,47 @@ pub fn list(mtm: MainThreadMarker) -> List {
 
 pub struct Detail {
     pub view: Retained<NSView>,
-    pub text: Retained<NSTextView>,
+    pub scroll: Retained<NSScrollView>,
+    pub document: Retained<Flipped>,
 }
 
+define_class!(
+    // SAFETY: only changes the coordinate direction of NSView; no Drop.
+    #[unsafe(super(NSView))]
+    #[thread_kind = MainThreadOnly]
+    /// Scrolled content starts at the top, not at the bottom.
+    pub struct Flipped;
+
+    impl Flipped {
+        #[unsafe(method(isFlipped))]
+        fn is_flipped(&self) -> bool {
+            true
+        }
+    }
+);
+
 pub fn detail(mtm: MainThreadMarker) -> Detail {
-    // The factory wires up resizing and wrapping inside the scroll view.
-    let scroll = NSTextView::scrollableTextView(mtm);
-    let text = scroll
-        .documentView()
-        .and_then(|v| v.downcast::<NSTextView>().ok())
-        .expect("scrollableTextView has a text view");
-    text.setEditable(false);
-    text.setSelectable(true);
-    text.setDrawsBackground(false);
-    text.setTextContainerInset(NSSize::new(12.0, 12.0));
+    let this = Flipped::alloc(mtm).set_ivars(());
+    // SAFETY: plain NSView init.
+    let document: Retained<Flipped> = unsafe { msg_send![super(this), init] };
+    let scroll = scroll_around(&document, mtm);
     scroll.setDrawsBackground(false);
-    scroll.setTranslatesAutoresizingMaskIntoConstraints(false);
+    document.setTranslatesAutoresizingMaskIntoConstraints(false);
+    let clip = scroll.contentView();
 
     let view = NSView::initWithFrame(NSView::alloc(mtm), rect(340.0, 500.0));
     view.addSubview(&scroll);
     let safe = view.safeAreaLayoutGuide();
     pin(&[
+        document
+            .topAnchor()
+            .constraintEqualToAnchor(&clip.topAnchor()),
+        document
+            .leadingAnchor()
+            .constraintEqualToAnchor(&clip.leadingAnchor()),
+        document
+            .widthAnchor()
+            .constraintEqualToAnchor(&clip.widthAnchor()),
         scroll
             .topAnchor()
             .constraintEqualToAnchor(&safe.topAnchor()),
@@ -283,7 +308,11 @@ pub fn detail(mtm: MainThreadMarker) -> Detail {
             .bottomAnchor()
             .constraintEqualToAnchor(&view.bottomAnchor()),
     ]);
-    Detail { view, text }
+    Detail {
+        view,
+        scroll,
+        document,
+    }
 }
 
 /// Table cell: a label, optionally preceded by an SF Symbol.
@@ -384,6 +413,8 @@ pub fn main_menu(mtm: MainThreadMarker) -> Retained<NSMenu> {
     item(&app, "Quit Beads Viewer", sel!(terminate:), "q", mtm);
 
     let file = submenu(&bar, "File", mtm);
+    item(&file, "New Task…", sel!(newTask:), "n", mtm);
+    file.addItem(&NSMenuItem::separatorItem(mtm));
     item(&file, "Add Project Folder…", sel!(addProject:), "o", mtm);
     item(&file, "Refresh", sel!(refresh:), "r", mtm);
     file.addItem(&NSMenuItem::separatorItem(mtm));
@@ -391,11 +422,24 @@ pub fn main_menu(mtm: MainThreadMarker) -> Retained<NSMenu> {
     item(&file, "Close Window", sel!(performClose:), "w", mtm);
 
     let edit = submenu(&bar, "Edit", mtm);
+    item(&edit, "Undo", sel!(undo:), "z", mtm);
+    item(&edit, "Redo", sel!(redo:), "Z", mtm);
+    edit.addItem(&NSMenuItem::separatorItem(mtm));
+    item(&edit, "Cut", sel!(cut:), "x", mtm);
     item(&edit, "Copy", sel!(copy:), "c", mtm);
+    item(&edit, "Paste", sel!(paste:), "v", mtm);
     item(&edit, "Copy Task ID", sel!(copyIssueId:), "C", mtm);
     item(&edit, "Select All", sel!(selectAll:), "a", mtm);
     edit.addItem(&NSMenuItem::separatorItem(mtm));
     item(&edit, "Find", sel!(focusSearch:), "f", mtm);
+
+    let task = submenu(&bar, "Task", mtm);
+    item(&task, "Edit Title", sel!(renameTask:), "e", mtm);
+    item(&task, "Edit Description", sel!(editDescription:), "E", mtm);
+    item(&task, "Mark as Done…", sel!(closeTasks:), "\r", mtm)
+        .setKeyEquivalentModifierMask(NSEventModifierFlags::Command | NSEventModifierFlags::Shift);
+    task.addItem(&NSMenuItem::separatorItem(mtm));
+    item(&task, "Delete…", sel!(deleteTasks:), "\u{8}", mtm);
 
     let view = submenu(&bar, "View", mtm);
     item(&view, "Toggle Sidebar", sel!(toggleSidebar:), "s", mtm).setKeyEquivalentModifierMask(

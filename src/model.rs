@@ -50,6 +50,11 @@ pub struct Issue {
 }
 
 impl Issue {
+    /// Somebody is working on it under their own name.
+    pub fn is_claimed(&self) -> bool {
+        self.status == "in_progress" && !self.assignee.is_empty()
+    }
+
     /// Seconds spent: still running for work in progress, final once closed.
     pub fn elapsed(&self, now: i64) -> Option<i64> {
         let started = time::parse(&self.started_at)?;
@@ -140,6 +145,78 @@ impl Sprint {
 }
 
 #[derive(Debug, Default)]
+pub struct Figures {
+    pub done: usize,
+    pub in_progress: usize,
+    pub to_do: usize,
+    pub blocked: usize,
+    pub deferred: usize,
+    /// Running time of the oldest task in progress.
+    pub longest: Option<i64>,
+    pub sprints_done: usize,
+    pub sprints: usize,
+}
+
+/// One point in the history of a task.
+#[derive(Debug, PartialEq)]
+pub struct Event {
+    pub kind: EventKind,
+    pub at: i64,
+    pub iso: String,
+    /// Who did it, when `bd` records that.
+    pub author: String,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EventKind {
+    Created,
+    Started,
+    Comment,
+    Updated,
+    Closed,
+    Deferred,
+    Due,
+}
+
+/// History in time order, including the dates still ahead.
+pub fn timeline(issue: &Issue) -> Vec<Event> {
+    let mut events = Vec::new();
+    let mut push = |kind, iso: &str, author: &str, text: &str| {
+        if let Some(at) = time::parse(iso) {
+            events.push(Event {
+                kind,
+                at,
+                iso: iso.to_string(),
+                author: author.to_string(),
+                text: text.to_string(),
+            });
+        }
+    };
+    push(EventKind::Created, &issue.created_at, &issue.created_by, "");
+    push(EventKind::Started, &issue.started_at, &issue.assignee, "");
+    for c in &issue.comments {
+        push(EventKind::Comment, &c.created_at, &c.author, &c.text);
+    }
+    push(EventKind::Closed, &issue.closed_at, "", &issue.close_reason);
+    push(EventKind::Deferred, &issue.defer_until, "", "");
+    push(EventKind::Due, &issue.due_at, "", "");
+    // An update that only reflects one of the events above says nothing new.
+    if let Some(at) = time::parse(&issue.updated_at)
+        && events.iter().all(|e| (e.at - at).abs() > 60)
+    {
+        events.push(Event {
+            kind: EventKind::Updated,
+            at,
+            iso: issue.updated_at.clone(),
+            author: String::new(),
+            text: String::new(),
+        });
+    }
+    events.sort_by_key(|e| e.at);
+    events
+}
+
 pub struct Snapshot {
     pub issues: Vec<Issue>,
     by_id: HashMap<String, usize>,
@@ -331,50 +408,44 @@ impl Snapshot {
             .count()
     }
 
-    /// Text above the list: task figures, then sprints for a whole project.
-    pub fn summary(&self, sprint: Option<&str>, now: i64) -> String {
-        let (done, total) = (
-            self.count(Filter::Done, sprint),
-            self.count(Filter::All, sprint),
-        );
+    /// Figures for the header above the list.
+    pub fn figures(&self, sprint: Option<&str>, now: i64) -> Figures {
+        let count = |filter| self.count(filter, sprint);
         let active = self.in_progress(sprint);
-        let todo = total - done - active.len() - self.count(Filter::Deferred, sprint);
-        let mut parts = vec![format!("{done} of {total} done"), format!("{todo} to do")];
-        if let Some(oldest) = active.first() {
-            let age = oldest.elapsed(now).map(time::duration);
-            parts.push(match (active.len(), age) {
-                (1, Some(age)) => format!("1 in progress for {age}"),
-                (n, Some(age)) => format!("{n} in progress, longest {age}"),
-                (n, None) => format!("{n} in progress"),
-            });
-        }
-        let mut text = parts.join("  ·  ");
-
+        let blocked = count(Filter::Blocked);
+        let (done, total) = (count(Filter::Done), count(Filter::All));
+        let deferred = count(Filter::Deferred);
         let sprints = if sprint.is_none() {
             self.sprints()
         } else {
             Vec::new()
         };
-        if !sprints.is_empty() {
-            let count = |state| sprints.iter().filter(|s| s.state() == state).count();
-            let mut parts = vec![format!(
-                "Sprints: {} of {} done",
-                count(SprintState::Done),
-                sprints.len()
-            )];
-            for (state, name) in [
-                (SprintState::Active, "active"),
-                (SprintState::Queued, "queued"),
-                (SprintState::Deferred, "deferred"),
-            ] {
-                if count(state) > 0 {
-                    parts.push(format!("{} {name}", count(state)));
-                }
-            }
-            text.push('\n');
-            text.push_str(&parts.join("  ·  "));
+        Figures {
+            done,
+            in_progress: active.len(),
+            // Everything else that still has to happen and is free to start.
+            to_do: total.saturating_sub(done + active.len() + deferred + blocked),
+            blocked,
+            deferred,
+            longest: active.first().and_then(|i| i.elapsed(now)),
+            sprints_done: sprints
+                .iter()
+                .filter(|s| s.state() == SprintState::Done)
+                .count(),
+            sprints: sprints.len(),
         }
-        text
+    }
+
+    /// Replaces one task after an edit and rebuilds what depends on it.
+    pub fn edit(&mut self, id: &str, change: impl FnOnce(&mut Issue)) {
+        let Some(&index) = self.by_id.get(id) else {
+            return;
+        };
+        let mut issues = std::mem::take(&mut self.issues);
+        change(&mut issues[index]);
+        let mut ready: Vec<_> = std::mem::take(&mut self.queue).into_iter().collect();
+        ready.sort_by_key(|&(_, position)| position);
+        *self = Snapshot::new(issues, ready.into_iter().map(|(id, _)| id).collect());
     }
 
     /// The `sprint-` labels of a task without the prefix.
@@ -633,28 +704,44 @@ mod tests {
     }
 
     #[test]
-    fn summary_reports_work_and_sprints() {
+    fn figures_split_the_work() {
         let mut running = issue("a", "in_progress", &["sprint-s01"], None);
         running.started_at = "1970-01-01T00:00:00Z".into();
-        let s = Snapshot::new(
+        let mut s = Snapshot::new(
             vec![
                 running,
                 issue("b", "closed", &["sprint-s02"], None),
                 issue("c", "open", &[], None),
                 issue("d", "deferred", &[], None),
+                issue("e", "open", &[], Some("c")),
             ],
             Vec::new(),
         );
+        let f = s.figures(None, 600);
         assert_eq!(
-            s.summary(None, 600),
-            "1 of 4 done  ·  1 to do  ·  1 in progress for 10 min\n\
-             Sprints: 1 of 2 done  ·  1 active"
+            (f.done, f.in_progress, f.to_do, f.blocked, f.deferred),
+            (1, 1, 1, 1, 1)
         );
+        assert_eq!((f.longest, f.sprints_done, f.sprints), (Some(600), 1, 2));
+        assert_eq!(s.unfinished(), 3);
+
+        // Closing the blocker frees the task behind it.
+        s.edit("c", |i| i.status = "closed".into());
+        assert!(!s.is_blocked("e"));
+    }
+
+    #[test]
+    fn timeline_is_ordered_and_skips_redundant_updates() {
+        let mut task = issue("t", "closed", &[], None);
+        task.created_at = "2026-11-28T10:26:00Z".into();
+        task.started_at = "2026-12-07T19:59:00Z".into();
+        task.closed_at = "2026-12-07T20:04:00Z".into();
+        task.updated_at = "2026-12-07T20:04:00Z".into();
+        let kinds: Vec<_> = timeline(&task).iter().map(|e| e.kind).collect();
         assert_eq!(
-            s.summary(Some("sprint-s02"), 600),
-            "1 of 1 done  ·  0 to do"
+            kinds,
+            [EventKind::Created, EventKind::Started, EventKind::Closed]
         );
-        assert_eq!(s.unfinished(), 2);
     }
 
     #[test]

@@ -15,7 +15,6 @@ pub struct Settings {
     pub open_with: isize,
     pub overview: bool,
     pub highlight: bool,
-    pub sprint_column: bool,
     pub auto_refresh: bool,
 }
 
@@ -35,7 +34,6 @@ impl Settings {
             open_with: number("openWith").clamp(0, 2),
             overview: !off("hideOverview"),
             highlight: !off("noHighlight"),
-            sprint_column: !off("hideSprintColumn"),
             auto_refresh: !off("noAutoRefresh"),
         }
     }
@@ -48,7 +46,6 @@ impl Settings {
         number("openWith", self.open_with);
         flag("hideOverview", !self.overview);
         flag("noHighlight", !self.highlight);
-        flag("hideSprintColumn", !self.sprint_column);
         flag("noAutoRefresh", !self.auto_refresh);
     }
 
@@ -71,7 +68,6 @@ pub struct SettingsWindow {
     open_with: Retained<NSPopUpButton>,
     overview: Retained<NSButton>,
     highlight: Retained<NSButton>,
-    sprint_column: Retained<NSButton>,
     auto_refresh: Retained<NSButton>,
 }
 
@@ -114,15 +110,13 @@ impl SettingsWindow {
         let open_with = popup(&titles, current.open_with);
         let overview = checkbox("Summary above the list", current.overview);
         let highlight = checkbox("Highlight tasks in progress", current.highlight);
-        let sprint_column = checkbox("Sprint column", current.sprint_column);
         let auto_refresh = checkbox("Refresh automatically on changes", current.auto_refresh);
 
-        let rows: [[&NSView; 2]; 6] = [
+        let rows: [[&NSView; 2]; 5] = [
             [&label("Appearance:"), &appearance],
             [&label("Projects open in:"), &open_with],
             [&label("Show:"), &overview],
             [&label(""), &highlight],
-            [&label(""), &sprint_column],
             [&label("Data:"), &auto_refresh],
         ];
         let rows: Vec<_> = rows.iter().map(|row| NSArray::from_slice(row)).collect();
@@ -163,7 +157,6 @@ impl SettingsWindow {
             open_with,
             overview,
             highlight,
-            sprint_column,
             auto_refresh,
         }
     }
@@ -176,7 +169,6 @@ impl SettingsWindow {
             open_with: self.open_with.indexOfSelectedItem(),
             overview: on(&self.overview),
             highlight: on(&self.highlight),
-            sprint_column: on(&self.sprint_column),
             auto_refresh: on(&self.auto_refresh),
         };
         settings.save();

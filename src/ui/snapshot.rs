@@ -26,7 +26,7 @@ pub fn write(controller: &Controller) {
     };
     let ui = controller.ui();
     // A row below the first section, so the highlighted one stays unselected.
-    let row = 3;
+    let row = if ui.table.numberOfRows() > 3 { 3 } else { 1 };
     if ui.table.numberOfRows() > row as isize {
         ui.table
             .selectRowIndexes_byExtendingSelection(&NSIndexSet::indexSetWithIndex(row), false);

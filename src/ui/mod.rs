@@ -1,13 +1,20 @@
 //! Window controller: owns the state and feeds the AppKit views.
 
 mod actions;
+mod choices;
 mod detail;
+mod dialogs;
+mod editing;
+mod header;
 mod row;
 mod settings;
 #[cfg(debug_assertions)]
 mod snapshot;
+mod table;
 mod views;
+mod widgets;
 
+use crate::edit::Text;
 use crate::model::{Filter, Issue, Row, Snapshot, Sprint, SprintState};
 use crate::{bd, model, time};
 use dispatch2::DispatchQueue;
@@ -20,10 +27,13 @@ use settings::{OPEN_WITH, Settings, SettingsWindow};
 use std::cell::{Cell, OnceCell, RefCell};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
+use widgets::symbol;
 
 const PROJECTS_KEY: &str = "projects";
 const SEARCH_ITEM: &str = "search";
 const REFRESH_ITEM: &str = "refresh";
+const NEW_ITEM: &str = "new";
+const HIDDEN_KEY: &str = "hiddenColumns";
 
 struct Project {
     path: PathBuf,
@@ -31,6 +41,8 @@ struct Project {
     error: Option<String>,
     stamp: Option<SystemTime>,
     loading: bool,
+    /// Asked to reload while a load was running.
+    again: bool,
 }
 
 impl Project {
@@ -41,6 +53,7 @@ impl Project {
             error: None,
             stamp: None,
             loading: false,
+            again: false,
         }
     }
 
@@ -73,8 +86,6 @@ struct State {
     sprint: Option<String>,
     search: String,
     rows: Vec<Row>,
-    /// Task currently in the inspector.
-    shown: Option<String>,
     /// The single selected task, shown in the inspector.
     selected: Option<String>,
     /// Every selected task.
@@ -82,6 +93,15 @@ struct State {
     /// Tasks the context menu acts on.
     targets: Vec<String>,
     sort: Option<(String, bool)>,
+    /// Text section open in the editor, with its task.
+    editing: Option<(String, Text)>,
+    fields: detail::Fields,
+    /// What the inspector currently displays: tasks and their content.
+    drawn: (Vec<String>, String),
+    /// The next redraw follows an action of the user.
+    force: bool,
+    /// Task to select after the next load.
+    reveal: Option<String>,
 }
 
 impl State {
@@ -107,12 +127,14 @@ impl State {
 struct Ui {
     window: Retained<NSWindow>,
     outline: Retained<NSOutlineView>,
-    summary: Retained<NSTextField>,
-    progress: Retained<NSProgressIndicator>,
+    notice: Retained<NSTextField>,
+    bar: Retained<header::Bar>,
+    chips: Retained<NSStackView>,
     filters: Retained<NSSegmentedControl>,
     table: Retained<NSTableView>,
     empty: Retained<NSTextField>,
-    text: Retained<NSTextView>,
+    inspector: Retained<NSScrollView>,
+    document: Retained<views::Flipped>,
     search: Retained<NSSearchToolbarItem>,
 }
 
@@ -127,6 +149,21 @@ struct Ivars {
     preferences: OnceCell<SettingsWindow>,
     /// Minute of the last redraw, so running times stay current.
     minute: Cell<i64>,
+    undo: OnceCell<Retained<NSUndoManager>>,
+    text_undo: OnceCell<Retained<NSUndoManager>>,
+    history: RefCell<Vec<editing::Step>>,
+    /// Writes not yet finished; loads started before then are stale.
+    pending: Cell<usize>,
+    writer: OnceCell<dispatch2::DispatchRetained<DispatchQueue>>,
+}
+
+/// Runs on the main thread, where the controller lives.
+fn with_controller(run: impl FnOnce(&Controller)) {
+    CONTROLLER.with(|c| {
+        if let Some(controller) = c.get() {
+            run(controller);
+        }
+    });
 }
 
 thread_local! {
@@ -208,7 +245,92 @@ define_class!(
         }
     }
 
-    unsafe impl NSControlTextEditingDelegate for Controller {}
+    unsafe impl NSControlTextEditingDelegate for Controller {
+        #[unsafe(method(controlTextDidEndEditing:))]
+        fn text_ended(&self, notification: &NSNotification) {
+            let control = notification.object().and_then(|o| o.downcast::<NSControl>().ok());
+            if let Some(control) = control {
+                self.field_edited(&control);
+            }
+        }
+
+        #[unsafe(method(control:textView:doCommandBySelector:))]
+        fn text_command(&self, control: &NSControl, _: &NSTextView, command: Sel) -> bool {
+            let key = control.identifier().map(|i| i.to_string()).unwrap_or_default();
+            if command == sel!(cancelOperation:) {
+                // Escape drops the typing and keeps the stored value.
+                control.abortEditing();
+                self.ui().window.makeFirstResponder(Some(&self.ui().table));
+                self.redraw_soon();
+                return true.into();
+            }
+            if command == sel!(insertNewline:) {
+                if key == "comment" {
+                    self.send_comment();
+                } else {
+                    self.ui().window.makeFirstResponder(Some(&self.ui().table));
+                }
+                return true.into();
+            }
+            false
+        }
+    }
+
+    unsafe impl NSTextFieldDelegate for Controller {}
+
+    unsafe impl NSTokenFieldDelegate for Controller {}
+
+    unsafe impl NSWindowDelegate for Controller {
+        #[unsafe(method_id(windowWillReturnUndoManager:))]
+        fn window_undo(&self, _: &NSWindow) -> Option<Retained<NSUndoManager>> {
+            Some(self.undo_manager())
+        }
+    }
+
+    impl Controller {
+        #[unsafe(method(outlineView:validateDrop:proposedItem:proposedChildIndex:))]
+        fn validate_drop(
+            &self,
+            outline: &NSOutlineView,
+            info: &ProtocolObject<dyn NSDraggingInfo>,
+            _: Option<&AnyObject>,
+            _: NSInteger,
+        ) -> NSDragOperation {
+            if dropped_projects(info).is_empty() {
+                return NSDragOperation::None;
+            }
+            // The whole list is the target, not a row in it.
+            unsafe { outline.setDropItem_dropChildIndex(None, -1) };
+            NSDragOperation::Copy
+        }
+
+        #[unsafe(method(outlineView:acceptDrop:item:childIndex:))]
+        fn accept_drop(
+            &self,
+            _: &NSOutlineView,
+            info: &ProtocolObject<dyn NSDraggingInfo>,
+            _: Option<&AnyObject>,
+            _: NSInteger,
+        ) -> bool {
+            let paths = dropped_projects(info);
+            let added = !paths.is_empty();
+            for path in paths {
+                self.add_project(path);
+            }
+            self.rebuild_sidebar();
+            self.show_issues();
+            added
+        }
+
+        /// Dragging rows out drops their ids and titles as text.
+        #[unsafe(method_id(tableView:pasteboardWriterForRow:))]
+        fn drag_row(&self, _: &NSTableView, row: NSInteger) -> Option<Retained<NSString>> {
+            let state = self.ivars().state.borrow();
+            state
+                .issue_at(row as usize)
+                .map(|i| NSString::from_str(&format!("{} {}", i.id, i.title)))
+        }
+    }
 
     unsafe impl NSOutlineViewDelegate for Controller {
         #[unsafe(method_id(outlineView:viewForTableColumn:item:))]
@@ -334,9 +456,9 @@ define_class!(
     }
 
     unsafe impl NSTextViewDelegate for Controller {
-        #[unsafe(method(textView:clickedOnLink:atIndex:))]
-        fn clicked_link(&self, _: &NSTextView, link: &AnyObject, _: NSUInteger) -> bool {
-            self.follow_link(link)
+        #[unsafe(method_id(undoManagerForTextView:))]
+        fn editor_undo(&self, _: &NSTextView) -> Option<Retained<NSUndoManager>> {
+            Some(self.text_undo_manager())
         }
     }
 
@@ -468,6 +590,91 @@ define_class!(
             self.copy_issues(&picked, actions::Format::Id);
         }
 
+        #[unsafe(method(run:))]
+        fn run_command(&self, sender: &NSControl) {
+            if let Some(command) = sender.identifier().map(|i| i.to_string()) {
+                let ids = self.picked();
+                self.perform(&command, &ids);
+            }
+        }
+
+        #[unsafe(method(applyToShown:))]
+        fn apply_to_shown(&self, sender: &NSMenuItem) {
+            let ids = self.picked();
+            self.apply_menu_item(sender, &ids);
+        }
+
+        #[unsafe(method(applyToTargets:))]
+        fn apply_to_targets(&self, sender: &NSMenuItem) {
+            let ids = self.ivars().state.borrow().targets.clone();
+            self.apply_menu_item(sender, &ids);
+        }
+
+        #[unsafe(method(performUndo:))]
+        fn perform_undo(&self, number: &NSNumber) {
+            self.undo_step(number);
+        }
+
+        #[unsafe(method(newTask:))]
+        fn new_task_action(&self, _: Option<&AnyObject>) {
+            self.new_task();
+        }
+
+        #[unsafe(method(renameTask:))]
+        fn rename_action(&self, _: Option<&AnyObject>) {
+            self.rename_picked();
+        }
+
+        #[unsafe(method(editDescription:))]
+        fn edit_description(&self, _: Option<&AnyObject>) {
+            let ids = self.picked();
+            self.perform("edit=description", &ids);
+        }
+
+        #[unsafe(method(closeTasks:))]
+        fn close_tasks(&self, _: Option<&AnyObject>) {
+            let ids = self.picked();
+            if !ids.is_empty() {
+                self.perform("status=closed", &ids);
+            }
+        }
+
+        #[unsafe(method(deleteTasks:))]
+        fn delete_tasks(&self, _: Option<&AnyObject>) {
+            let ids = self.picked();
+            self.perform("delete", &ids);
+        }
+
+        #[unsafe(method(chooseStatus:))]
+        fn choose_status(&self, _: Option<&AnyObject>) {
+            self.popup_at_selection("status");
+        }
+
+        #[unsafe(method(choosePriority:))]
+        fn choose_priority(&self, _: Option<&AnyObject>) {
+            self.popup_at_selection("priority");
+        }
+
+        #[unsafe(method(toggleColumn:))]
+        fn toggle_column(&self, sender: &NSMenuItem) {
+            self.toggle_column_of(sender);
+        }
+
+        #[unsafe(method(validateMenuItem:))]
+        fn validate_menu_item(&self, item: &NSMenuItem) -> bool {
+            let action = item.action();
+            let on_tasks = [
+                sel!(renameTask:),
+                sel!(editDescription:),
+                sel!(closeTasks:),
+                sel!(deleteTasks:),
+            ];
+            if action.is_some_and(|a| on_tasks.contains(&a)) {
+                return (!self.is_typing() && !self.picked().is_empty()).into();
+            }
+            true
+        }
+
         #[unsafe(method(showMainWindow:))]
         fn show_main_window(&self, _: Option<&AnyObject>) {
             self.show_window();
@@ -481,6 +688,7 @@ fn toolbar_items() -> Retained<NSArray<NSString>> {
             NSToolbarToggleSidebarItemIdentifier,
             NSToolbarSidebarTrackingSeparatorItemIdentifier,
             NSToolbarFlexibleSpaceItemIdentifier,
+            &NSString::from_str(NEW_ITEM),
             &NSString::from_str(REFRESH_ITEM),
             &NSString::from_str(SEARCH_ITEM),
             NSToolbarInspectorTrackingSeparatorItemIdentifier,
@@ -490,18 +698,19 @@ fn toolbar_items() -> Retained<NSArray<NSString>> {
     }
 }
 
-fn symbol(name: &str) -> Option<Retained<NSImage>> {
-    NSImage::imageWithSystemSymbolName_accessibilityDescription(&NSString::from_str(name), None)
-}
-
-fn status_symbol(snapshot: &Snapshot, issue: &Issue) -> (&'static str, Retained<NSColor>) {
-    match issue.status.as_str() {
-        "closed" => ("checkmark.circle.fill", NSColor::systemGreenColor()),
-        "in_progress" => ("circle.lefthalf.filled", NSColor::systemBlueColor()),
-        "deferred" => ("moon.zzz", NSColor::systemGrayColor()),
-        _ if snapshot.is_blocked(&issue.id) => ("lock.fill", NSColor::systemOrangeColor()),
-        _ => ("circle", NSColor::secondaryLabelColor()),
-    }
+/// Folders being dragged that hold a beads project.
+fn dropped_projects(info: &ProtocolObject<dyn NSDraggingInfo>) -> Vec<PathBuf> {
+    let Some(items) = info.draggingPasteboard().pasteboardItems() else {
+        return Vec::new();
+    };
+    items
+        .iter()
+        .filter_map(|item| item.stringForType(unsafe { NSPasteboardTypeFileURL }))
+        .filter_map(|text| NSURL::URLWithString(&text))
+        .filter_map(|url| url.path())
+        .map(|path| PathBuf::from(path.to_string()))
+        .filter(|path| path.join(".beads").is_dir())
+        .collect()
 }
 
 impl Controller {
@@ -517,10 +726,6 @@ impl Controller {
     fn apply_settings(&self) {
         let settings = self.settings();
         settings.apply_appearance(&NSApplication::sharedApplication(self.mtm()));
-        let identifier = NSString::from_str("sprint");
-        if let Some(column) = self.ui().table.tableColumnWithIdentifier(&identifier) {
-            column.setHidden(!settings.sprint_column);
-        }
         self.show_issues();
     }
 
@@ -556,15 +761,60 @@ impl Controller {
         }
     }
 
-    fn follow_link(&self, link: &AnyObject) -> bool {
-        let Some(link) = link.downcast_ref::<NSString>().map(|s| s.to_string()) else {
-            return false;
+    /// Right click on the table header chooses the columns.
+    fn column_menu(&self) -> Retained<NSMenu> {
+        let menu = NSMenu::new(self.mtm());
+        let hidden: Vec<String> = NSUserDefaults::standardUserDefaults()
+            .stringArrayForKey(&NSString::from_str(HIDDEN_KEY))
+            .map(|list| list.iter().map(|s| s.to_string()).collect())
+            .unwrap_or_default();
+        for column in self.ui().table.tableColumns().iter() {
+            let identifier = column.identifier().to_string();
+            column.setHidden(hidden.contains(&identifier));
+            let title = column.title().to_string();
+            if identifier == "title" || title.is_empty() {
+                continue;
+            }
+            let item = widgets::menu_item(&title, sel!(toggleColumn:), &identifier, self);
+            item.setState(if column.isHidden() {
+                NSControlStateValueOff
+            } else {
+                NSControlStateValueOn
+            });
+            menu.addItem(&item);
+        }
+        menu
+    }
+
+    fn toggle_column_of(&self, item: &NSMenuItem) {
+        let Some(identifier) = item
+            .representedObject()
+            .and_then(|o| o.downcast::<NSString>().ok())
+        else {
+            return;
         };
-        let Some(id) = link.strip_prefix(detail::LINK_PREFIX) else {
-            return false;
+        let table = &self.ui().table;
+        let Some(column) = table.tableColumnWithIdentifier(&identifier) else {
+            return;
         };
-        self.open_issue(id);
-        true
+        column.setHidden(!column.isHidden());
+        item.setState(if column.isHidden() {
+            NSControlStateValueOff
+        } else {
+            NSControlStateValueOn
+        });
+        table.sizeToFit();
+        let hidden: Vec<Retained<NSString>> = table
+            .tableColumns()
+            .iter()
+            .filter(|c| c.isHidden())
+            .map(|c| c.identifier())
+            .collect();
+        let array = NSArray::from_retained_slice(&hidden);
+        unsafe {
+            NSUserDefaults::standardUserDefaults()
+                .setObject_forKey(Some(&array), &NSString::from_str(HIDDEN_KEY));
+        }
     }
 
     fn new(mtm: MainThreadMarker) -> Retained<Self> {
@@ -601,9 +851,13 @@ impl Controller {
                 .setDataSource(Some(ProtocolObject::from_ref(self)));
             list.table.setDelegate(Some(ProtocolObject::from_ref(self)));
         }
-        detail
-            .text
-            .setDelegate(Some(ProtocolObject::from_ref(self)));
+        unsafe { list.table.setTarget(Some(self)) };
+        unsafe { list.table.setDoubleAction(Some(sel!(renameTask:))) };
+        list.table
+            .setDraggingSourceOperationMask_forLocal(NSDragOperation::Copy, false);
+        sidebar
+            .outline
+            .registerForDraggedTypes(&NSArray::from_slice(&[unsafe { NSPasteboardTypeFileURL }]));
         self.target(&sidebar.add_button, sel!(addProject:));
         self.target(&list.filters, sel!(filterChanged:));
 
@@ -675,12 +929,14 @@ impl Controller {
         let ui = Ui {
             window: window.clone(),
             outline: sidebar.outline,
-            summary: list.summary,
-            progress: list.progress,
+            notice: list.notice,
+            bar: list.bar,
+            chips: list.chips,
             filters: list.filters,
             table: list.table,
             empty: list.empty,
-            text: detail.text,
+            inspector: detail.scroll,
+            document: detail.document,
             search,
         };
         assert!(self.ivars().ui.set(ui).is_ok(), "window built twice");
@@ -691,6 +947,10 @@ impl Controller {
         window.setToolbar(Some(&toolbar));
         window.setToolbarStyle(NSWindowToolbarStyle::Unified);
 
+        window.setDelegate(Some(ProtocolObject::from_ref(self)));
+        if let Some(header) = self.ui().table.headerView() {
+            unsafe { header.setMenu(Some(&self.column_menu())) };
+        }
         window.center();
         window.setFrameAutosaveName(ns_string!("main"));
         self.set_filter(OPEN_WITH[self.settings().open_with as usize]);
@@ -701,6 +961,19 @@ impl Controller {
     fn make_toolbar_item(&self, identifier: &NSString) -> Option<Retained<NSToolbarItem>> {
         let mtm = self.mtm();
         match identifier.to_string().as_str() {
+            NEW_ITEM => {
+                let item =
+                    NSToolbarItem::initWithItemIdentifier(NSToolbarItem::alloc(mtm), identifier);
+                item.setLabel(ns_string!("New Task"));
+                item.setToolTip(Some(ns_string!("New task (⌘N)")));
+                item.setImage(symbol("square.and.pencil").as_deref());
+                item.setBordered(true);
+                unsafe {
+                    item.setTarget(Some(self));
+                    item.setAction(Some(sel!(newTask:)));
+                }
+                Some(item)
+            }
             SEARCH_ITEM => Some(self.ui().search.clone().into_super()),
             REFRESH_ITEM => {
                 let item =
@@ -879,6 +1152,7 @@ impl Controller {
                 return;
             };
             if project.loading {
+                project.again = true;
                 return;
             }
             project.loading = true;
@@ -898,14 +1172,18 @@ impl Controller {
     }
 
     fn loaded(&self, path: &Path, result: Result<Snapshot, String>) {
-        let current = {
+        let (current, index, again) = {
             let mut state = self.ivars().state.borrow_mut();
             let Some(index) = state.projects.iter().position(|p| p.path == path) else {
                 return;
             };
+            let writing = self.ivars().pending.get() > 0;
             let project = &mut state.projects[index];
             project.loading = false;
+            let again = std::mem::take(&mut project.again);
             match result {
+                // Would undo on screen what is still being written.
+                Ok(_) if writing => {}
                 Ok(snapshot) => {
                     project.snapshot = Some(snapshot);
                     project.error = None;
@@ -913,12 +1191,40 @@ impl Controller {
                 // Keep the last good data: a busy database is a passing error.
                 Err(error) => project.error = Some(error),
             }
-            index == state.project
+            (index == state.project, index, again)
         };
         self.rebuild_sidebar();
-        if current {
+        self.update_badge();
+        let reveal = if current {
+            self.ivars().state.borrow_mut().reveal.take()
+        } else {
+            None
+        };
+        if let Some(id) = reveal {
+            self.open_issue(&id);
+        } else if current {
             self.show_issues();
         }
+        if again {
+            self.load(index);
+        }
+    }
+
+    /// The Dock shows how many tasks are being worked on.
+    fn update_badge(&self) {
+        let running: usize = self
+            .ivars()
+            .state
+            .borrow()
+            .projects
+            .iter()
+            .filter_map(|p| p.snapshot.as_ref())
+            .map(|s| s.in_progress(None).len())
+            .sum();
+        let text = (running > 0).then(|| NSString::from_str(&running.to_string()));
+        NSApplication::sharedApplication(self.mtm())
+            .dockTile()
+            .setBadgeLabel(text.as_deref());
     }
 
     fn reload_changed(&self) {
@@ -1088,7 +1394,7 @@ impl Controller {
         let settings = self.settings();
         let now = time::now();
         self.ivars().minute.set(now / 60);
-        let (summary, fraction, counts, empty, title, selected_rows) = {
+        let (figures, notice, counts, empty, title, selected_rows) = {
             let mut state = self.ivars().state.borrow_mut();
             let State {
                 projects,
@@ -1119,21 +1425,13 @@ impl Controller {
             }
 
             let counts = Filter::ALL.map(|f| snapshot.map_or(0, |s| s.count(f, sprint)));
-            let count = |f: Filter| snapshot.map_or(0, |s| s.count(f, sprint));
-            let (done, total) = (count(Filter::Done), count(Filter::All));
-            let fraction = if total == 0 {
-                0.0
-            } else {
-                done as f64 / total as f64
-            };
-            let mut summary = snapshot
+            let figures = snapshot
                 .filter(|_| settings.overview)
-                .map_or_else(String::new, |s| s.summary(sprint, now));
-            if let Some(error) = current.and_then(|p| p.error.as_ref())
-                && snapshot.is_some()
-            {
-                summary = format!("Refresh failed: {error}");
-            }
+                .map(|s| s.figures(sprint, now));
+            let notice = current
+                .filter(|p| p.snapshot.is_some())
+                .and_then(|p| p.error.as_ref())
+                .map(|error| format!("Refresh failed: {error}"));
             let empty = match current {
                 None => "Add a project folder with .beads (⌘O)".to_string(),
                 Some(p) if p.snapshot.is_none() => {
@@ -1152,17 +1450,20 @@ impl Controller {
                     Row::Section(..) => false,
                 })
                 .collect();
-            (summary, fraction, counts, empty, title, selected_rows)
+            (figures, notice, counts, empty, title, selected_rows)
         };
 
         ui.window.setTitle(&NSString::from_str(
             title.as_deref().unwrap_or("Beads Viewer"),
         ));
-        ui.summary.setStringValue(&NSString::from_str(&summary));
-        ui.summary.setToolTip(Some(&NSString::from_str(&summary)));
-        ui.progress.setDoubleValue(fraction);
-        ui.summary.setHidden(summary.is_empty());
-        ui.progress.setHidden(!settings.overview);
+        ui.notice
+            .setStringValue(&NSString::from_str(notice.as_deref().unwrap_or("")));
+        ui.notice.setHidden(notice.is_none());
+        ui.chips.setHidden(figures.is_none());
+        ui.bar.setHidden(figures.is_none());
+        if let Some(figures) = figures {
+            header::show(&ui.bar, &ui.chips, &figures, self);
+        }
         for (i, (f, count)) in model::Filter::ALL.iter().zip(counts).enumerate() {
             ui.filters.setLabel_forSegment(
                 &NSString::from_str(&format!("{} {count}", f.title())),
@@ -1183,38 +1484,108 @@ impl Controller {
         self.show_detail();
     }
 
+    /// Rebuilds the inspector when what it shows has changed. A refresh from
+    /// outside never interrupts typing; an action of the user always redraws.
     fn show_detail(&self) {
-        let text = {
-            let state = self.ivars().state.borrow();
-            let issue = state
-                .snapshot()
-                .zip(state.selected.as_deref())
-                .and_then(|(s, id)| s.get(id).map(|i| (s, i)));
-            match issue {
-                Some((snapshot, issue)) => detail::render(snapshot, issue),
-                None if state.picked.len() > 1 => match state.snapshot() {
-                    Some(snapshot) => detail::render_many(snapshot, &state.picked),
-                    None => detail::placeholder(""),
-                },
-                None => detail::placeholder("Select a task to see its details."),
-            }
-        };
-        let view = &self.ui().text;
-        // Refreshes must not throw the reader back to the top.
-        let unchanged = view.string().isEqualToString(&text.string());
-        // Only another task starts from the top; a refresh keeps the position.
-        let other = {
-            let mut state = self.ivars().state.borrow_mut();
-            let other = state.shown != state.selected;
-            state.shown = state.selected.clone();
-            other
-        };
-        if !unchanged && let Some(storage) = unsafe { view.textStorage() } {
-            storage.setAttributedString(&text);
-            if other {
-                view.scrollRangeToVisible(NSRange::new(0, 0));
-            }
+        let ui = self.ui();
+        let typing = ui.window.firstResponder().is_some_and(|r| {
+            r.downcast::<NSView>()
+                .is_ok_and(|v| v.isDescendantOf(&ui.document))
+        });
+        let mut state = self.ivars().state.borrow_mut();
+        let force = std::mem::take(&mut state.force);
+        let ids = state.picked.clone();
+        // The editor belongs to one task; selecting another closes it.
+        if state
+            .editing
+            .as_ref()
+            .is_some_and(|(id, _)| ids != [id.clone()])
+        {
+            state.editing = None;
+            state.fields.editor = None;
         }
+        let editing = state.editing.as_ref().map(|(_, text)| *text);
+        let same = state.drawn.0 == ids;
+        let snapshot = state.snapshot();
+        let issues: Vec<&Issue> = ids
+            .iter()
+            .filter_map(|id| snapshot.and_then(|s| s.get(id)))
+            .collect();
+        let running = issues
+            .iter()
+            .any(|i| i.status == "in_progress")
+            .then(|| time::now() / 60);
+        let signature = format!("{issues:?}{editing:?}{running:?}");
+        if same && !force && (state.drawn.1 == signature || typing) {
+            return;
+        }
+        let draft = state
+            .fields
+            .editor
+            .as_ref()
+            .filter(|_| same)
+            .map(|e| e.string().to_string());
+        let comment = state
+            .fields
+            .comment
+            .as_ref()
+            .filter(|_| same)
+            .map(|c| c.stringValue().to_string())
+            .unwrap_or_default();
+        state.drawn = (ids.clone(), signature);
+        // Removing a focused field ends its editing, which calls back in here.
+        let old = std::mem::take(&mut state.fields);
+        drop(state);
+
+        let scroll = ui.inspector.contentView().bounds().origin;
+        let (stack, fields) = {
+            let state = self.ivars().state.borrow();
+            match (state.snapshot(), ids.as_slice()) {
+                (Some(snapshot), [id]) if snapshot.get(id).is_some() => {
+                    let content = detail::Content {
+                        snapshot,
+                        issue: snapshot.get(id).expect("checked above"),
+                        editing,
+                        draft,
+                        comment,
+                    };
+                    detail::render(&content, self)
+                }
+                (Some(snapshot), [_, _, ..]) => (
+                    detail::render_many(snapshot, &ids, self),
+                    detail::Fields::default(),
+                ),
+                _ => (
+                    detail::placeholder("Select a task to see its details.", self),
+                    detail::Fields::default(),
+                ),
+            }
+        };
+        for view in ui.document.subviews().iter() {
+            view.removeFromSuperview();
+        }
+        drop(old);
+        stack.setTranslatesAutoresizingMaskIntoConstraints(false);
+        ui.document.addSubview(&stack);
+        widgets::pin(&[
+            stack
+                .topAnchor()
+                .constraintEqualToAnchor_constant(&ui.document.topAnchor(), 14.0),
+            stack
+                .leadingAnchor()
+                .constraintEqualToAnchor_constant(&ui.document.leadingAnchor(), 16.0),
+            stack
+                .trailingAnchor()
+                .constraintEqualToAnchor_constant(&ui.document.trailingAnchor(), -16.0),
+            stack
+                .bottomAnchor()
+                .constraintEqualToAnchor_constant(&ui.document.bottomAnchor(), -16.0),
+        ]);
+        ui.inspector.layoutSubtreeIfNeeded();
+        // Only another task starts from the top; a refresh keeps the position.
+        let origin = if same { scroll } else { NSPoint::new(0.0, 0.0) };
+        ui.document.scrollPoint(origin);
+        self.ivars().state.borrow_mut().fields = fields;
     }
 
     /// Follows a dependency link, switching the view so the target is listed.
@@ -1226,6 +1597,7 @@ impl Controller {
             }
             state.selected = Some(id.to_string());
             state.picked = vec![id.to_string()];
+            state.editing = None;
         }
         let visible = {
             let state = self.ivars().state.borrow();
@@ -1330,7 +1702,7 @@ impl Controller {
             }
         }
         if let Some(image) = unsafe { cell.imageView() } {
-            let (icon, color) = status_symbol(snapshot, issue);
+            let (icon, color) = choices::status_icon(&issue.status, snapshot.is_blocked(&issue.id));
             image.setImage(symbol(icon).as_deref());
             image.setContentTintColor(Some(&color));
         }

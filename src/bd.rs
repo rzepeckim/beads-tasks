@@ -1,9 +1,10 @@
-//! Read-only access to beads through the `bd` command line tool.
+//! Access to beads through the `bd` command line tool.
 
 use crate::model::{Issue, Snapshot};
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::sync::{Mutex, PoisonError};
 use std::time::SystemTime;
 
 /// Applications started from Finder get a minimal PATH, so look in the usual places.
@@ -33,6 +34,25 @@ fn run(project: &Path, args: &[&str]) -> Result<String, String> {
         return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
     }
     String::from_utf8(output.stdout).map_err(|e| e.to_string())
+}
+
+/// Runs one writing command. Commands are serialised so two quick edits cannot
+/// collide on the database lock. Nothing is pushed to a remote.
+pub fn write(project: &Path, args: &[String]) -> Result<String, String> {
+    static LOCK: Mutex<()> = Mutex::new(());
+    let _guard = LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+    let output = Command::new(binary())
+        .arg("-C")
+        .arg(project)
+        .arg("--sandbox")
+        .args(args)
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| format!("Cannot run bd: {e}"))?;
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
 }
 
 pub fn parse_export(text: &str) -> Result<Vec<Issue>, String> {
@@ -95,6 +115,53 @@ mod tests {
         let issues = parse_export(text).unwrap();
         assert_eq!(issues.len(), 1);
         assert_eq!(issues[0].comments[0].text, "c");
+    }
+
+    /// Writes to a scratch project only: `BEADS_SCRATCH=<dir> cargo test -- --ignored`.
+    #[test]
+    #[ignore = "writes to a scratch beads project"]
+    fn edits_and_undo_round_trip_through_bd() {
+        use crate::edit::{Change, Text};
+        let dir = std::env::var("BEADS_SCRATCH").expect("BEADS_SCRATCH");
+        let dir = Path::new(&dir);
+        let args: Vec<String> = ["create", "--title=-round trip", "--silent"]
+            .map(String::from)
+            .to_vec();
+        let id = write(dir, &args).unwrap();
+        let current = || load(dir).unwrap().get(&id).unwrap().clone();
+        let run = |change: &Change| {
+            for command in change.commands(&current()) {
+                write(dir, &command).unwrap();
+            }
+        };
+        let start = current();
+        for change in [
+            Change::Title("Renamed".into()),
+            Change::Text(Text::Description, "-dash\nsecond".into()),
+            Change::Priority(0),
+            Change::Kind("bug".into()),
+            Change::Assignee("someone".into()),
+            Change::Estimate(30),
+            Change::Due("2027-02-01".into()),
+            Change::Labels(vec!["sprint-s01".into(), "ui".into()]),
+            Change::Status("in_progress".into(), String::new()),
+            Change::Status("closed".into(), "-why".into()),
+            Change::Status("open".into(), String::new()),
+            Change::Defer("2027-03-01".into()),
+            Change::Defer(String::new()),
+        ] {
+            let undo = change.inverse(&current());
+            run(&change);
+            assert!(change.commands(&current()).len() <= 1, "{change:?}");
+            run(&undo);
+            run(&change);
+        }
+        let end = current();
+        assert_eq!(end.title, "Renamed");
+        assert_eq!(end.description, "-dash\nsecond");
+        assert_eq!((end.priority, end.status.as_str()), (0, "open"));
+        assert_ne!(start.title, end.title);
+        write(dir, &["delete".to_string(), id, "--force".to_string()]).unwrap();
     }
 
     /// Run with `BEADS_PROJECT=<dir> cargo test -- --ignored --nocapture`.

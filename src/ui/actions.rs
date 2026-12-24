@@ -1,6 +1,6 @@
 //! Context menu of the task table and copying of the selected tasks.
 
-use super::{Controller, detail};
+use super::{Controller, choices, detail};
 use crate::model::{Issue, Row, Snapshot};
 use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadOnly, sel};
@@ -137,7 +137,7 @@ impl Controller {
             return;
         }
 
-        let add = |title: &str, action, tag: isize| {
+        let add = |into: &NSMenu, title: &str, action, tag: isize| {
             let item = unsafe {
                 NSMenuItem::initWithTitle_action_keyEquivalent(
                     NSMenuItem::alloc(self.mtm()),
@@ -148,7 +148,7 @@ impl Controller {
             };
             unsafe { item.setTarget(Some(self)) };
             item.setTag(tag);
-            menu.addItem(&item);
+            into.addItem(&item);
         };
         if targets.len() > 1 {
             let header = NSMenuItem::sectionHeaderWithTitle(
@@ -157,16 +157,84 @@ impl Controller {
             );
             menu.addItem(&header);
         }
+        let submenu = |into: &NSMenu, title: &str, items: &NSMenu| {
+            let holder = NSMenuItem::new(self.mtm());
+            holder.setTitle(&NSString::from_str(title));
+            holder.setSubmenu(Some(items));
+            into.addItem(&holder);
+        };
+        let separator = || menu.addItem(&NSMenuItem::separatorItem(self.mtm()));
+        let (sprints, current) = {
+            let state = self.ivars().state.borrow();
+            let snapshot = state.snapshot();
+            let sprints: Vec<String> = snapshot
+                .map(|s| s.sprints().into_iter().map(|s| s.label).collect())
+                .unwrap_or_default();
+            // Check marks only make sense for a single task.
+            let current = match targets.as_slice() {
+                [id] => snapshot.and_then(|s| s.get(id)).cloned(),
+                _ => None,
+            };
+            (sprints, current)
+        };
+        let status = current.as_ref().map_or("", |i| i.status.as_str());
+        let priority = current.as_ref().map(|i| i.priority);
+        let kind = current.as_ref().map_or("", |i| i.issue_type.as_str());
+        let sprint = match &current {
+            Some(issue) => Snapshot::sprint_label(issue),
+            None => Some(""),
+        };
+        submenu(menu, "Status", &self.choice_menu(choices::statuses(status)));
+        submenu(
+            menu,
+            "Priority",
+            &self.choice_menu(choices::priorities(priority)),
+        );
+        submenu(menu, "Type", &self.choice_menu(choices::types(kind)));
+        submenu(
+            menu,
+            "Sprint",
+            &self.choice_menu(choices::sprints(&sprints, sprint)),
+        );
+        submenu(
+            menu,
+            "Due Date",
+            &self.choice_menu(choices::dates("due", "")),
+        );
+        submenu(
+            menu,
+            "Defer",
+            &self.choice_menu(choices::dates("defer", "")),
+        );
+        separator();
+
+        let copy = NSMenu::new(self.mtm());
         for (tag, (_, title)) in FORMATS.iter().enumerate() {
-            add(title, sel!(copyTargets:), tag as isize);
+            add(&copy, title, sel!(copyTargets:), tag as isize);
         }
-        let sprint = self.sprint_of(&targets);
-        menu.addItem(&NSMenuItem::separatorItem(self.mtm()));
-        if let Some(label) = sprint {
+        submenu(menu, "Copy", &copy);
+        if let Some(label) = self.sprint_of(&targets) {
             let name = label.strip_prefix("sprint-").unwrap_or(&label);
-            add(&format!("Show Sprint {name}"), sel!(showTargetSprint:), 0);
+            add(
+                menu,
+                &format!("Show Sprint {name}"),
+                sel!(showTargetSprint:),
+                0,
+            );
         }
-        add("Show Project Folder in Finder", sel!(revealCurrent:), 0);
+        add(
+            menu,
+            "Show Project Folder in Finder",
+            sel!(revealCurrent:),
+            0,
+        );
+        separator();
+        menu.addItem(&super::widgets::menu_item(
+            "Delete…",
+            sel!(applyToTargets:),
+            "delete",
+            self,
+        ));
         self.ivars().state.borrow_mut().targets = targets;
     }
 
