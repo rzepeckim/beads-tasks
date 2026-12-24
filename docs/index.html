@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Beads Tasks: your Beads queue, in order, on your Mac</title>
-<meta name="description" content="A fast native Mac app for Beads (bd) projects, sprints and tasks. AppKit and Rust, no web view.">
+<title>Beads Tasks: a native Mac app for Beads (bd)</title>
+<meta name="description" content="A native Mac app for Beads (bd) projects, sprints and tasks. See what is running, ready and blocked. AppKit and Rust, no web view.">
 <meta name="theme-color" content="#0b0e14">
 <meta property="og:title" content="Beads Tasks">
-<meta property="og:description" content="Your Beads queue, in order, on your Mac.">
+<meta property="og:description" content="Your bd tasks in a Mac window: what is running, ready and blocked.">
 <meta property="og:image" content="https://rzepeckim.github.io/beads-tasks/assets/main.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/icon.png">
@@ -26,88 +26,78 @@
   <a class="button" href="https://github.com/rzepeckim/beads-tasks/releases/latest">Download</a>
 </div><i class="progress"></i></nav>
 
-<header class="hero black" id="top">
-  <div class="wrap intro">
-    <h1 class="rise">Your Beads queue, in order.</h1>
-    <p class="lead rise">Beads Tasks is a native Mac app for <a href="https://github.com/gastownhall/beads">Beads</a> projects. It shows what is running, what comes next and what has to wait.</p>
-    <div class="actions rise">
-      <a class="button" href="https://github.com/rzepeckim/beads-tasks/releases/latest">Download for Mac</a>
-      <a href="#get">Install from Terminal</a>
+<header class="black hero" id="top"><div class="wrap">
+  <h1>Your bd tasks, in a Mac window.</h1>
+  <div class="sub">
+    <p class="lead"><code>bd list</code> shows hb-b3 as open, but it can’t start until hb-b1 is done. Beads Tasks puts a lock on it and shows what it is waiting for.</p>
+    <div class="install">
+      <button class="cmd" type="button" id="cmd" aria-label="Copy the install command">
+        <code>curl -fsSL https://raw.githubusercontent.com/rzepeckim/beads-tasks/main/scripts/install.sh | sh</code><em>Copy</em><span class="rail"><i></i></span>
+      </button>
+      <p class="meta">Run this in Terminal to install. You need macOS 14 or later and bd. The app is 1.2 MB and MIT licensed. You can also <a href="https://github.com/rzepeckim/beads-tasks/releases/latest">download the zip</a>, then allow it once in System Settings.</p>
     </div>
   </div>
-  <div class="device"><div class="frame"><img src="assets/site/main.webp" width="3960" height="2400" alt="Beads Tasks main window with projects, sprints and the task queue"></div></div>
-</header>
-
-<section class="story black" id="closeup" aria-label="A closer look at the main window">
-  <div class="pin">
-    <div class="steps" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
-    <div class="captions">
-      <p class="on"><strong>Every project in one window.</strong> Sprints, progress and the queue, side by side.</p>
-      <p><strong>Work in the right order.</strong> Dependent tasks are numbered, and locked until it is their turn.</p>
-      <p><strong>The whole project in one bar.</strong> Done, in progress, blocked and waiting.</p>
-      <p><strong>Sprints at a glance.</strong> See how far each one has come.</p>
-      <p><strong>Know how long it takes.</strong> Running work shows its start and time spent.</p>
+  <div class="under">
+    <div class="switch light" id="mode" role="group" aria-label="Same tasks, two views"><button type="button" data-mode="term" aria-pressed="false">bd list</button><button type="button" data-mode="app" aria-pressed="true">Beads Tasks</button></div>
+    <p class="hint" id="say" aria-live="polite"></p>
+    <span><button class="again" type="button" id="undo" disabled>Undo</button> &nbsp; <button class="again" type="button" id="again">Start over</button></span>
+  </div>
+  <noscript><img src="assets/site/main.webp" width="3960" height="2400" alt="Beads Tasks main window"></noscript>
+  <div class="win app" id="win">
+    <div class="chrome">
+      <div class="side"><p class="on">harbor-app</p><p class="in">sprint-s05</p><p class="in">sprint-s04</p><p class="in">sprint-s03</p><p>harbor-api</p><p>harbor-web</p></div>
+      <div class="lights"><i></i><i></i><i></i></div>
+      <div class="path">harbor-app › All tasks</div>
+      <div class="cards"><div>Queue<b id="nQueue"></b></div><div>In progress<b id="nRun"></b></div><div>Blocked<b id="nLock"></b></div><div>Done<b id="nDone"></b></div></div>
+      <div class="bar" aria-hidden="true"><i style="background:#30d158"></i><i style="background:#0a84ff"></i><i style="background:#ff9f0a"></i><i style="background:#8e8e93"></i></div>
     </div>
-    <div class="lens"><div class="cam"><img src="assets/site/main.webp" width="3960" height="2400" alt=""><i class="mark" style="left:0.8%;top:6.9%;width:16.5%;height:37.6%"><svg class="box"><rect x="0" y="0" width="100%" height="100%" rx="6" pathLength="1"/></svg><svg class="pointer" viewBox="0 0 22 28"><path d="M1 1v21l5.6-5 3.6 9 4-1.6-3.6-8.8H18z" fill="#fff" stroke="#000" stroke-width="1.4"/></svg></i><i class="mark" style="left:19%;top:42.2%;width:11%;height:11.8%"><svg class="box"><rect x="0" y="0" width="100%" height="100%" rx="6" pathLength="1"/></svg><svg class="pointer" viewBox="0 0 22 28"><path d="M1 1v21l5.6-5 3.6 9 4-1.6-3.6-8.8H18z" fill="#fff" stroke="#000" stroke-width="1.4"/></svg></i><i class="mark" style="left:19.3%;top:15.2%;width:79.5%;height:1.8%"><svg class="box"><rect x="0" y="0" width="100%" height="100%" rx="6" pathLength="1"/></svg><svg class="pointer" viewBox="0 0 22 28"><path d="M1 1v21l5.6-5 3.6 9 4-1.6-3.6-8.8H18z" fill="#fff" stroke="#000" stroke-width="1.4"/></svg></i><i class="mark" style="left:2.5%;top:12%;width:9.5%;height:14.8%"><svg class="box"><rect x="0" y="0" width="100%" height="100%" rx="6" pathLength="1"/></svg><svg class="pointer" viewBox="0 0 22 28"><path d="M1 1v21l5.6-5 3.6 9 4-1.6-3.6-8.8H18z" fill="#fff" stroke="#000" stroke-width="1.4"/></svg></i><i class="mark" style="left:84.5%;top:30.3%;width:14.8%;height:6%"><svg class="box"><rect x="0" y="0" width="100%" height="100%" rx="6" pathLength="1"/></svg><svg class="pointer" viewBox="0 0 22 28"><path d="M1 1v21l5.6-5 3.6 9 4-1.6-3.6-8.8H18z" fill="#fff" stroke="#000" stroke-width="1.4"/></svg></i></div></div>
+    <div class="rows" id="list"><div class="chrome heads" aria-hidden="true"></div></div>
+    <div class="typed"><code id="typed"></code><span>what the app runs</span></div>
   </div>
-  <div class="beat" data-focus="0.5 0.3 1 1"></div>
-  <div class="beat" data-focus="0.3 0.4 1.9 2.7"></div>
-  <div class="beat" data-focus="0.42 0.1 1.8 2.6"></div>
-  <div class="beat" data-focus="0.09 0.27 2.6 3.4"></div>
-  <div class="beat" data-focus="0.9 0.25 2.6 3.2"></div>
-</section>
+</div></header>
 
-<section class="highlights mist" id="highlights">
-  <h2 class="wrap reveal">Everyday work</h2>
-  <div class="rail" tabindex="0" aria-label="Highlights">
-    <article class="card on"><p><strong>Everything on &#8984;K.</strong> Jump to a task in any project and change its status, priority or sprint.</p>
-      <div class="media" style="--at: 50% 0; --z-small: 1" data-mark="26.4 17.9 47.3 3.7"><img src="assets/site/palette.webp" width="3960" height="2400" alt="Command palette over the task list" loading="lazy"></div></article>
-    <article class="card"><p><strong>Edit in place.</strong> Every field, what a task blocks, and a timeline with the time between steps.</p>
-      <div class="media" style="--at: 100% 0; --z-small: 1.55" data-mark="75 14.2 23.9 23.6"><img src="assets/site/detail.webp" width="3960" height="2400" alt="Task inspector with editable fields and activity timeline" loading="lazy"></div></article>
-    <article class="card"><p><strong>Filters stay in sight.</strong> Add one with F, then click any part of it to change it.</p>
-      <div class="media" style="--at: 30% 0; --z: 1.15; --at-small: 27% 0; --z-small: 1.5" data-mark="24.7 18.3 31.2 3"><img src="assets/site/filter.webp" width="3960" height="2400" alt="Two active filters above the task table" loading="lazy"></div></article>
-    <article class="card"><p><strong>Add work fast.</strong> The fields you need first, the rest one click away.</p>
-      <div class="media sheet"><img src="assets/site/compose.webp" alt="New task sheet" loading="lazy"></div></article>
-    <article class="card"><p><strong>Start a sprint.</strong> Name it and move the selected tasks into it.</p>
-      <div class="media sheet"><img src="assets/site/new-sprint.webp" alt="New sprint sheet" loading="lazy"></div></article>
-    <article class="card"><p><strong>Change many at once.</strong> Select tasks, then set status, priority or sprint.</p>
-      <div class="media" style="--at: 40% 10%; --z-small: 1.3" data-mark="75.1 11.6 11 11.6"><img src="assets/site/multi.webp" width="3960" height="2400" alt="Several selected tasks with actions for all of them" loading="lazy"></div></article>
-    <article class="card"><p><strong>See what changed.</strong> Recent changes across projects, or only yours.</p>
-      <div class="media" style="--at: 0 0; --z-small: 1.25" data-mark="1.3 7.9 20.4 4.5"><img src="assets/site/activity.webp" width="2700" height="1656" alt="Activity window listing recent changes" loading="lazy"></div></article>
-  </div>
-  <div class="controls wrap">
-    <div class="dots"></div>
-    <button class="play" type="button" aria-label="Pause"><svg viewBox="0 0 16 16"><path d="M3 2h3v12H3zM10 2h3v12h-3z"/></svg></button>
-  </div>
-</section>
-
-<section class="appearance">
-  <div class="pin">
-    <h2>Dark and light</h2>
-    <div class="compare">
-      <img src="assets/site/main.webp" alt="The app in dark appearance" loading="lazy">
-      <img src="assets/site/light.webp" alt="The app in light appearance" loading="lazy">
+<main>
+<section class="block mist" id="features"><div class="wrap">
+  <h2>Everyday work</h2>
+  <div class="explorer">
+    <div class="features" role="tablist" aria-label="Features">
+      <button role="tab" aria-selected="true" data-img="main" data-mark="19 42 11 12"><b>Ordered queue</b><span>Numbered steps, locked until their turn.</span></button>
+      <button role="tab" data-img="palette" data-full data-mark="26.4 17.9 47.3 3.7"><b>Command palette</b><span>⌘K jumps to any task and runs any action.</span></button>
+      <button role="tab" data-img="filter" data-mark="24.7 18.3 31.2 3"><b>Filter bar</b><span>Add with F, click any part to change it.</span></button>
+      <button role="tab" data-img="detail" data-mark="75 14.2 23.9 23.6"><b>Edit in place</b><span>Every field and a timeline of the task.</span></button>
+      <button role="tab" data-img="multi" data-mark="75.1 11.6 11 11.6"><b>Change many at once</b><span>Status, priority or sprint for a selection.</span></button>
+      <button role="tab" data-img="compose" data-sheet><b>New task</b><span>The fields you need first.</span></button>
+      <button role="tab" data-img="new-sprint" data-sheet><b>New sprint</b><span>Name it and move tasks into it.</span></button>
+      <button role="tab" data-img="activity" data-mark="1.3 7.9 20.4 4.5"><b>Activity</b><span>What changed, across projects.</span></button>
     </div>
-    <p class="lead">Follows your Mac, or your choice in Settings.</p>
+    <div class="stage">
+        <p class="caption" id="caption">Numbered steps, locked until their turn.</p>
+      <div class="shot" id="shot"><img id="pic" src="assets/site/main.webp" alt="Beads Tasks window"><i class="mark" id="mark" style="left:19%;top:42%;width:11%;height:12%"><svg><rect width="100%" height="100%" rx="6" pathLength="1"/></svg></i></div>
+      <div class="switch" id="look" role="group" aria-label="Appearance"><button type="button" aria-pressed="true" data-look="main">Dark</button><button type="button" aria-pressed="false" data-look="light">Light</button></div>
+    </div>
   </div>
-</section>
+</div></section>
 
-<section class="numbers black" id="performance">
-  <div class="wrap">
-    <h2 class="reveal">What it costs to run</h2>
-    <dl>
-      <div class="reveal" style="--i:0"><dt>memory footprint when idle</dt><dd><span data-count="56">56</span> MB</dd></div>
-      <div class="reveal" style="--i:1"><dt>CPU when idle</dt><dd>0%</dd></div>
-      <div class="reveal" style="--i:2"><dt>download size</dt><dd><span data-count="1.2">1.2</span> MB</dd></div>
-      <div class="reveal" style="--i:3"><dt>web views or browser engines</dt><dd>0</dd></div>
-    </dl>
-    <p class="fine">Written in Rust on AppKit. Measured with footprint(1) and ps(1) on an Apple silicon Mac, about 50 seconds after launch, with three demo projects (32 tasks). The short-lived bd processes that read the data are not included.</p>
+<section class="block"><div class="wrap split">
+  <div>
+    <h2>Try ⌘K here</h2>
+    <p class="lead">Type “priority”, “sprint” or a task ID.</p>
+    <div class="palette"><input id="q" placeholder="Jump to a task or command…" aria-label="Demo command search" autocomplete="off"><ul id="res"></ul></div>
   </div>
-</section>
+  <div>
+    <h2>Where your data goes</h2>
+    <p class="lead">The app reads and writes through bd on your Mac. It makes no network connections of its own.</p>
+    <div class="flow" id="flow"><div>Beads Tasks</div><i>runs</i><div><code>bd --sandbox</code></div><i>in</i><div>your project’s <code>.beads</code></div><button type="button" id="send">Follow a change</button></div>
+    <p class="after">Edits stay local until you run <code>bd dolt push</code> yourself.</p>
+    <h2 class="cost">What it costs to run</h2>
+    <p class="lead">About 56 MB of memory and 0% CPU when idle. Rust on AppKit, with no web view.</p>
+    <p class="fine">Measured with footprint(1) and ps(1) on an Apple silicon Mac, about 50 seconds after launch, with three demo projects (32 tasks). The short-lived bd processes that read the data are not included.</p>
+  </div>
+</div></section>
 
 <section class="faq" id="faq">
   <div class="wrap">
-    <h2 class="reveal">Questions</h2>
+    <h2>Questions</h2>
     <div class="list">
       <details><summary>Does it send my tasks anywhere?</summary><p>No. The app makes no network connections of its own. It reads and writes through the bd tool on your Mac, and edits stay local until you run <code>bd dolt push</code> yourself.</p></details>
       <details><summary>What do I need to run it?</summary><p>macOS 14 or later and the bd command line tool. The download is a universal build for Apple silicon and Intel.</p></details>
@@ -120,7 +110,7 @@
 
 <section class="get mist" id="get">
   <div class="wrap">
-    <h2 class="reveal">Download</h2>
+    <h2>Download</h2>
     <p class="lead">Free and open source. macOS 14 or later, plus the bd command line tool.</p>
     <div class="actions"><a class="button" href="https://github.com/rzepeckim/beads-tasks/releases/latest">Download for Mac</a></div>
     <div class="command">
@@ -132,9 +122,11 @@ curl -fsSL https://raw.githubusercontent.com/rzepeckim/beads-tasks/main/scripts/
   </div>
 </section>
 
+</main>
+
 <footer class="mist"><div class="wrap">
   <span>MIT License. Beads Tasks is an independent project and is not affiliated with the Beads authors. Screenshots use invented demo data.</span>
-  <span class="links"><a href="guide.html">Documentation</a><a href="releases.html">Release notes</a><a href="https://github.com/rzepeckim/beads-tasks">Source</a><a href="https://github.com/rzepeckim/beads-tasks/issues">Report a problem</a><a href="https://github.com/rzepeckim/beads-tasks/blob/main/CONTRIBUTING.md">Contribute</a></span>
+  <span class="links"><a href="guide.html">Documentation</a><a href="releases.html">Release notes</a><a href="https://github.com/rzepeckim/beads-tasks/releases.atom">Release feed</a><a href="https://github.com/rzepeckim/beads-tasks">Source</a><a href="https://github.com/rzepeckim/beads-tasks/issues">Report a problem</a><a href="https://github.com/rzepeckim/beads-tasks/blob/main/CONTRIBUTING.md">Contribute</a></span>
 </div></footer>
 
 <dialog aria-label="Screenshot">
@@ -143,200 +135,269 @@ curl -fsSL https://raw.githubusercontent.com/rzepeckim/beads-tasks/main/scripts/
 </dialog>
 
 <script>
-const still = matchMedia("(prefers-reduced-motion: reduce)");
-const small = matchMedia("(max-width: 734px)");
-const clamp = (value, low, high) => Math.min(Math.max(value, low), high);
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-// Scroll driven pieces: the tilted hero, the zooming story and the light/dark wipe.
-const frame = document.querySelector(".frame");
-const lens = document.querySelector(".lens");
-const cam = lens.querySelector(".cam");
-const marks = [...cam.querySelectorAll(".mark")];
-const beats = [...document.querySelectorAll(".beat")];
-const captions = [...document.querySelectorAll(".captions p")];
-const story = document.querySelector(".story");
-const appearance = document.querySelector(".appearance");
-const compare = document.querySelector(".compare");
-let beat = -1;
-const steps = [...document.querySelectorAll(".steps span")];
-const nav = document.querySelector("nav");
+/* The hero window. One element per task serves both the printout and the table. */
+const NS = "http://www.w3.org/2000/svg";
+const el = (tag, attrs, parent) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); parent && parent.append(n); return n; };
+/* id, priority, type shown by bd, title, sprint, blocked by, step, in progress since. Listed in bd list order. */
+const tasks = [
+  ["b6",0,"bug","Price shows two currency symbols","s04"], ["b1",1,"","Offline sync for subscription changes","s04","","1/3","2 d 4 h"],
+  ["b2",1,"","Push notification when a box ships","s04","","","7 h 0 min"], ["b3",1,"","Conflict screen for edits made offline","s04","b1","2/3"],
+  ["c5",1,"epic","Launch checklist for the App Store","s05"], ["b4",2,"","Retry queue with exponential backoff","s04","b3","3/3"],
+  ["b5",2,"","Pause a subscription for up to 3 months","s04"], ["c1",2,"","Gift a subscription","s05","","1/2"],
+  ["c2",2,"","Gift card redemption screen","s05","c1","2/2"], ["c4",2,"","Decide on the analytics provider","s05"],
+  ["c3",3,"","Home screen widget: next delivery","s05"]
+].map(([id, pri, type, title, sprint, after = "", step = "", since = ""], n) => ({ id, pri, type, title, sprint, after, step, since, n }));
+const byId = Object.fromEntries(tasks.map(t => [t.id, t]));
+const win = document.getElementById("win"), list = document.getElementById("list"), say = document.getElementById("say"), undo = document.getElementById("undo");
+const order = ["b2","b1","c1","c2","b3","b4","b6","c5","b5","c4","c3"];
+const icons = {
+  open: '<circle cx="8" cy="8" r="5.5"/>',
+  run: '<circle cx="8" cy="8" r="5.5"/><path class="half" d="M8 2.5a5.5 5.5 0 0 1 0 11z"/>',
+  lock: '<rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path class="shackle" d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/>'
+};
+const groups = ["In progress","Set order","Ready, no set order"].map(name => { const g = document.createElement("div"); g.className = "group chrome"; g.dataset.name = name; list.append(g); return g; });
+const thread = el("svg", { class: "thread", "aria-hidden": "true" });
+tasks.forEach(t => {
+  const r = t.row = document.createElement("button"); r.type = "button"; r.dataset.id = t.id;
+  r.innerHTML = '<span class="step"></span><span class="ico"><b></b></span><span class="id"></span><span class="pri"></span><span class="title"></span><span class="sprint"></span><span class="time"></span><i class="strike"></i>';
+  list.append(r);
+});
+list.append(thread);
 
-// The camera over the screenshot follows the scroll position. The image is laid out at its
-// largest size and only ever scaled down, so it stays sharp while moving.
-let views = [], shown = null, goal = null, moving = 0, drawn = 0;
-function measure() {
-  const W = lens.clientWidth, H = lens.clientHeight;
-  views = beats.map((element, index) => {
-    const [x, y, wide, narrow] = element.dataset.focus.split(" ").map(Number);
-    const zoom = still.matches ? 1 : small.matches ? narrow : wide;
-    // At rest on a narrow screen the window fills the height, so nothing is left blank.
-    const base = index === 0 || still.matches ? Math.max(1, H * 1.65 / W) : 1;
-    const width = W * zoom * base, height = width / 1.65;
-    const left = clamp(W / 2 - x * width, W - width, 0);
-    const top = height <= H ? (H - height) / 2 : clamp(H / 2 - y * height, H - height, 0);
-    return [left, top, width];
+let history = [], mode = "app";
+const kind = t => t.since ? "run" : t.after && !byId[t.after].closed ? "lock" : "open";
+function paint(stagger) {
+  const live = tasks.filter(t => !t.closed);
+  let y = 178;
+  const sets = [live.filter(t => t.since), live.filter(t => !t.since && t.step), live.filter(t => !t.since && !t.step)];
+  sets.forEach((set, i) => {
+    set.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+    groups[i].textContent = groups[i].dataset.name + " (" + set.length + ")";
+    groups[i].style.top = y + "px"; groups[i].hidden = !set.length;
+    if (set.length) y += 26;
+    set.forEach(t => { t.y = y; y += 30; });
+    if (set.length) y += 8;
   });
-  cam.style.width = Math.max(...views.map(view => view[2])) + "px";
-  shown = null;
+  tasks.forEach(t => {
+    const r = t.row, k = kind(t), cell = c => r.querySelector("." + c);
+    const extra = ["waits","source","closing","freed"].filter(c => r.classList.contains(c)).join(" ");
+    r.className = "r " + (k === "open" ? "" : k) + (t.closed ? " gone " : " ") + extra;
+    r.style.setProperty("--wait", stagger ? t.n * .05 + "s" : "0s");
+    r.style.top = (mode === "term" ? 48 + t.n * 28 : t.y || 178) + "px";
+    r.tabIndex = t.closed || mode === "term" ? -1 : 0;
+    cell("step").textContent = t.step; cell("id").textContent = "hb-" + t.id;
+    cell("pri").textContent = "P" + t.pri; cell("title").textContent = (mode === "term" && t.type ? "[" + t.type + "] " : "") + t.title;
+    cell("sprint").textContent = t.sprint; cell("time").textContent = t.since;
+    const ico = cell("ico"), shape = k === "open" ? "open" : k;
+    if (ico.dataset.shape !== shape) { ico.dataset.shape = shape; ico.innerHTML = '<svg viewBox="0 0 16 16">' + icons[shape] + '</svg><b></b>'; }
+    ico.querySelector("b").textContent = t.since ? "◐" : "○";
+    r.setAttribute("aria-label", "hb-" + t.id + ", " + t.title + ", " + (k === "run" ? "in progress, activate to close" : k === "lock" ? "blocked by hb-" + t.after : "ready, activate to start"));
+  });
+  const done = 10 + tasks.filter(t => t.closed).length, run = live.filter(t => t.since).length, locked = live.filter(t => kind(t) === "lock").length;
+  [["nQueue", live.length], ["nRun", run], ["nLock", locked], ["nDone", done]].forEach(([id, v]) => {
+    const n = document.getElementById(id); if (n.textContent === String(v)) return; const first = !n.textContent; n.textContent = v;
+    if (!calm && !first) n.animate([{ transform: "translateY(.7em)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 450, easing: "cubic-bezier(.16,1,.3,1)" });
+  });
+  [done, run, locked, live.length - run - locked].forEach((v, i) => document.querySelectorAll(".bar i")[i].style.flexGrow = v);
+  undo.disabled = !history.length || mode === "term";
 }
-function draw() {
-  const [left, top, width] = shown;
-  const scale = width / parseFloat(cam.style.width);
-  cam.style.transform = `translate3d(${left}px, ${top}px, 0) scale(${scale})`;
-  cam.style.setProperty("--inv", (1 / scale).toFixed(3));
-}
-function glide(now) {
-  const step = 1 - Math.exp(-Math.min(now - drawn, 64) / 110);
-  drawn = now;
-  shown = shown.map((value, i) => value + (goal[i] - value) * step);
-  if (shown.every((value, i) => Math.abs(goal[i] - value) < .25)) { shown = goal; moving = 0; }
-  else moving = requestAnimationFrame(glide);
-  draw();
-}
-function aim(position) {
-  const from = Math.floor(position), to = Math.min(from + 1, views.length - 1);
-  goal = views[from].map((value, i) => value + (views[to][i] - value) * (position - from));
-  if (!shown || still.matches) { shown = goal; draw(); }
-  else if (!moving) { drawn = performance.now(); moving = requestAnimationFrame(glide); }
-}
-function scrolled() {
-  frame.style.setProperty("--p", still.matches ? 1 : clamp(scrollY / (innerHeight * .65), 0, 1).toFixed(3));
-  const box = story.getBoundingClientRect();
-  const at = (innerHeight * .5 - box.top - lens.parentElement.offsetHeight) / beats[0].offsetHeight + 1;
-  // Hold on each view for half a beat, then ease into the next one.
-  const edge = clamp(Math.round(at), 1, beats.length - 1);
-  const t = clamp((at - edge) * 2 + .5, 0, 1);
-  const position = edge - 1 + t * t * (3 - 2 * t);
-  aim(position);
-  const next = Math.round(position);
-  if (next !== beat) {
-    beat = next;
-    captions.forEach((caption, i) => caption.classList.toggle("on", i === beat));
-    steps.forEach((step, i) => step.classList.toggle("on", i === beat));
-    marks.forEach((mark, i) => mark.classList.toggle("on", i === beat));
-  }
-  const last = document.documentElement.scrollHeight - innerHeight;
-  nav.style.setProperty("--read", clamp(scrollY / last, 0, 1).toFixed(3));
-  const span = appearance.getBoundingClientRect();
-  compare.style.setProperty("--p", clamp((-span.top / (span.height - innerHeight) - .1) / .7, 0, 1).toFixed(3));
-}
-let queued = false;
-addEventListener("scroll", () => {
-  if (queued) return;
-  queued = true;
-  requestAnimationFrame(() => { queued = false; scrolled(); });
-}, { passive: true });
-addEventListener("resize", () => { measure(); scrolled(); });
-measure();
-scrolled();
 
-// Highlights gallery with its progress.
-const gallery = document.querySelector(".highlights");
-const rail = document.querySelector(".rail");
-const cards = [...rail.children];
-const dots = document.querySelector(".dots");
-const play = document.querySelector(".play");
-const icons = { pause: "M3 2h3v12H3zM10 2h3v12h-3z", play: "M4 2l10 6-10 6z" };
-let card = 0, running = !still.matches, seen = false, timer = 0;
-
-cards.forEach((_, i) => {
-  const dot = document.createElement("button");
-  dot.type = "button";
-  dot.ariaLabel = "Highlight " + (i + 1);
-  dot.innerHTML = "<i></i>";
-  dot.addEventListener("click", () => go(i));
-  dots.append(dot);
+/* The command line types whatever the app would run for the last action. */
+let typing = 0;
+function type(text) {
+  const out = document.getElementById("typed"); clearInterval(typing);
+  if (calm) { out.textContent = text; return; }
+  let i = 0; typing = setInterval(() => { out.textContent = text.slice(0, ++i); if (i >= text.length) clearInterval(typing); }, 18);
+}
+function clearThread() { thread.replaceChildren(); tasks.forEach(t => t.row.classList.remove("source", "waits")); }
+/* A thread runs from the blocked task to the one it waits for. */
+function tie(t) {
+  clearThread(); if (mode === "term" || kind(t) !== "lock") return;
+  const source = byId[t.after], icon = t.row.querySelector(".ico"), x = 8 + icon.offsetLeft, a = source.y + 15, b = t.y + 15;
+  source.row.classList.add("source");
+  el("path", { d: "M" + x + " " + b + " C" + (x - 38) + " " + b + " " + (x - 38) + " " + a + " " + x + " " + a, pathLength: 1 }, thread);
+}
+let busy = false;
+function close(t) {
+  busy = true; clearThread(); t.row.classList.add("closing");
+  type("bd --sandbox close hb-" + t.id);
+  setTimeout(() => {
+    const freed = tasks.filter(o => o.after === t.id && !o.closed);
+    history.push({ t, since: t.since }); t.closed = true; t.since = "";
+    /* Show the lock opening before the icon turns into a circle. */
+    freed.forEach(o => o.row.classList.add("freed"));
+    say.textContent = "hb-" + t.id + " closed." + (freed.length ? " hb-" + freed[0].id + " is unlocked." : "");
+    setTimeout(() => { freed.forEach(o => o.row.classList.remove("freed")); t.row.classList.remove("closing"); paint(); busy = false; }, calm ? 0 : freed.length ? 650 : 250);
+  }, calm ? 0 : 380);
+}
+tasks.forEach(t => {
+  const r = t.row;
+  r.addEventListener("click", () => {
+    if (mode === "term" || busy) return;
+    const k = kind(t);
+    if (k === "run") return close(t);
+    if (k === "lock") { tie(t); void r.offsetWidth; r.classList.add("waits"); say.textContent = "hb-" + t.id + " waits for hb-" + t.after + ". Nothing is run."; return; }
+    clearThread(); history.push({ t, since: "" }); t.since = "0 min"; paint(); type("bd --sandbox update hb-" + t.id + " --status=in_progress"); say.textContent = "hb-" + t.id + " started.";
+  });
+  const peek = () => { if (!busy) tie(t); };
+  r.addEventListener("pointerenter", peek); r.addEventListener("focus", peek);
+  r.addEventListener("pointerleave", clearThread); r.addEventListener("blur", clearThread);
 });
-function mark(index) {
-  card = index;
-  cards.forEach((item, i) => item.classList.toggle("on", i === card));
-  [...dots.children].forEach((dot, i) => { dot.setAttribute("aria-current", i === card); });
-  cycle();
-}
-function go(index) {
-  const next = (index + cards.length) % cards.length;
-  rail.scrollTo({ left: cards[next].offsetLeft - cards[0].offsetLeft, behavior: still.matches ? "auto" : "smooth" });
-}
-function cycle() {
-  showMarks();
-  clearTimeout(timer);
-  gallery.classList.remove("playing");
-  play.ariaLabel = running ? "Pause" : "Play";
-  play.querySelector("path").setAttribute("d", running ? icons.pause : icons.play);
-  if (!running || !seen || document.querySelector("dialog").open) return;
-  void dots.offsetWidth;
-  gallery.classList.add("playing");
-  timer = setTimeout(() => go(card + 1), 5000);
-}
-rail.addEventListener("scroll", () => {
-  const step = cards[1].offsetLeft - cards[0].offsetLeft;
-  const end = rail.scrollLeft >= rail.scrollWidth - rail.clientWidth - 4;
-  const index = end ? cards.length - 1 : Math.round(rail.scrollLeft / step);
-  if (index !== card) mark(index);
-}, { passive: true });
-play.addEventListener("click", () => { running = !running; cycle(); });
-new IntersectionObserver(([entry]) => { seen = entry.isIntersecting; cycle(); }, { threshold: .35 }).observe(rail);
-mark(0);
-
-// A card's mark follows its picture through cropping and zooming.
-const placed = [...document.querySelectorAll(".media[data-mark]")].map(media => {
-  const image = media.querySelector("img");
-  const mark = document.createElement("i");
-  mark.className = "mark";
-  mark.innerHTML = document.querySelector(".mark").innerHTML;
-  media.append(mark);
-  return () => {
-    const [x, y, w, h] = media.dataset.mark.split(" ").map(value => value / 100);
-    const W = media.clientWidth, H = media.clientHeight;
-    const iw = Number(image.getAttribute("width")), ih = Number(image.getAttribute("height"));
-    const style = getComputedStyle(image);
-    const [px, py] = style.objectPosition.split(" ").map(value => parseFloat(value) / 100);
-    const zoom = style.transform === "none" ? 1 : new DOMMatrix(style.transform).a;
-    const cover = Math.max(W / iw, H / ih);
-    const left = ((W - iw * cover) * px + x * iw * cover - px * W) * zoom + px * W;
-    const top = ((H - ih * cover) * py + y * ih * cover - py * H) * zoom + py * H;
-    const width = w * iw * cover * zoom, height = h * ih * cover * zoom;
-    // A part that is cropped away on this screen is not marked at all.
-    mark.hidden = left < 0 || top < 0 || left + width > W || top + height > H;
-    Object.assign(mark.style, { left: left + "px", top: top + "px", width: width + "px", height: height + "px" });
-  };
+undo.addEventListener("click", () => {
+  const last = history.pop(); if (!last || busy) return;
+  const t = last.t; clearThread();
+  if (t.closed) { t.closed = false; t.since = last.since; type("bd --sandbox reopen hb-" + t.id); }
+  else { t.since = ""; type("bd --sandbox update hb-" + t.id + " --status=open"); }
+  say.textContent = "Undone."; paint();
 });
-function place() {
-  placed.forEach(update => update());
-}
-function showMarks() {
-  cards.forEach((item, i) => item.querySelector(".media .mark")?.classList.toggle("on", seen && i === card));
-}
-addEventListener("resize", place);
-place();
 
-// Headings and figures arrive once; numbers count up as they do.
-const arrive = new IntersectionObserver(entries => {
-  for (const entry of entries) {
-    if (!entry.isIntersecting) continue;
-    arrive.unobserve(entry.target);
-    entry.target.classList.add("in");
-    const number = entry.target.querySelector("[data-count]");
-    if (!number || still.matches) continue;
-    const goal = Number(number.dataset.count), digits = (number.dataset.count.split(".")[1] || "").length;
-    const begin = performance.now();
-    const tick = now => {
-      const t = clamp((now - begin) / 1400, 0, 1);
-      number.textContent = (goal * (1 - Math.pow(1 - t, 4))).toFixed(digits);
-      if (t < 1) requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
+function setMode(next, stagger = true) {
+  mode = next; clearThread();
+  win.classList.toggle("term", next === "term"); win.classList.toggle("app", next === "app");
+  const group = document.getElementById("mode"); group.classList.toggle("light", next === "app");
+  group.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.mode === next));
+  paint(stagger && !calm);
+  type(next === "term" ? "bd list" : "bd export");
+  say.textContent = next === "term" ? "bd list gives hb-b3 the same circle as a task that is ready." : "Click a task to start or close it. Hover a lock.";
+}
+let intro = 0;
+document.querySelectorAll("#mode button").forEach(b => b.addEventListener("click", () => { clearTimeout(intro); setMode(b.dataset.mode); }));
+function start() {
+  clearTimeout(intro); busy = false; history = [];
+  tasks.forEach(t => { t.closed = false; t.since = t.id === "b1" ? "2 d 4 h" : t.id === "b2" ? "7 h 0 min" : ""; t.row.classList.remove("closing", "freed"); });
+  if (calm) return setMode("app", false);
+  /* The one authored moment: the printout first, then it sorts itself into the window. */
+  setMode("term", false); intro = setTimeout(() => setMode("app"), 2400);
+}
+document.getElementById("again").addEventListener("click", start);
+addEventListener("resize", () => { clearThread(); paint(); });
+/* Column headings share the cell positions of the rows. */
+const heads = list.querySelector(".heads");
+[["Step","step"],["ID","id"],["Title","title"],["Pri","pri"],["Sprint","sprint"],["Time","time"]].forEach(([text, c]) => { const span = document.createElement("span"); span.textContent = text; span.className = "h-" + c; heads.append(span); });
+start();
+
+/* Copy command: a bead runs along the rail while the text goes to the clipboard. */
+const cmd = document.getElementById("cmd");
+cmd.addEventListener("click", async () => {
+  const code = cmd.querySelector("code"), em = cmd.querySelector("em"), bead = cmd.querySelector(".rail i"), end = bead.parentElement.clientWidth - 14;
+  try { await navigator.clipboard.writeText(code.textContent); } catch { getSelection().selectAllChildren(code); em.textContent = "Press ⌘C"; return; }
+  if (!calm) await bead.animate([{ transform: "translateX(0)" }, { transform: "translateX(" + end + "px)" }], { duration: 620, easing: "cubic-bezier(.6,0,.2,1)" }).finished;
+  bead.style.transform = "translateX(" + end + "px)"; cmd.classList.add("copied"); em.textContent = "Copied";
+  setTimeout(() => { cmd.classList.remove("copied"); em.textContent = "Copy"; bead.style.transform = ""; }, 2200);
+});
+
+/* A change travels along the privacy path and stops in the project. */
+document.getElementById("send").addEventListener("click", () => {
+  document.querySelectorAll("#flow div").forEach((box, i) => setTimeout(() => { box.classList.add("hit"); setTimeout(() => box.classList.remove("hit"), 450); }, i * 380));
+});
+
+const tabs = [...document.querySelectorAll('[role="tab"]')];
+const pic = document.getElementById("pic"), mark = document.getElementById("mark"), shot = document.getElementById("shot"), look = document.getElementById("look");
+const src = name => "assets/site/" + name + ".webp";
+const slider = document.createElement("i"); slider.className = "slider"; slider.setAttribute("aria-hidden", "true");
+const tabList = document.querySelector(".features"); tabList.append(slider);
+let at = null;
+function slide(tab) {
+  const flat = getComputedStyle(tabList).flexDirection === "row";
+  const to = flat ? "translate(" + (tab.offsetLeft + tab.offsetWidth / 2 - 11) + "px," + (tabList.clientHeight - 16) + "px)" : "translate(0," + (tab.offsetTop + tab.offsetHeight / 2 - 11) + "px)";
+  /* The bead stretches along its travel, then settles. */
+  if (at && !calm) slider.animate([{ transform: at }, { transform: to + (flat ? " scale(1.8,.7)" : " scale(.7,1.8)"), offset: .35 }, { transform: to }], { duration: 560, easing: "cubic-bezier(.16,1,.3,1)" });
+  slider.style.transform = to; at = to;
+}
+function show(name) {
+  if (!calm) {
+    const old = pic.cloneNode(); old.removeAttribute("id"); old.alt = "";
+    Object.assign(old.style, { position: "absolute", left: pic.offsetLeft + "px", top: pic.offsetTop + "px", width: pic.offsetWidth + "px", margin: 0 });
+    shot.insertBefore(old, pic); pic.style.position = "relative";
+    old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 500, delay: 150, fill: "forwards" }).finished.then(() => old.remove());
   }
-}, { threshold: .2 });
-document.querySelectorAll(".reveal").forEach(element => arrive.observe(element));
+  pic.src = src(name);
+  pic.decode().then(() => { if (!calm) pic.animate([{ clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0 0 0)" }], { duration: 600, easing: "cubic-bezier(.16,1,.3,1)" }); }, () => {});
+}
+tabs.forEach(tab => tab.addEventListener("click", () => {
+  tabs.forEach(other => other.setAttribute("aria-selected", other === tab));
+  const name = tab.dataset.img;
+  shot.classList.toggle("sheet", "sheet" in tab.dataset);
+  show(name); pic.alt = tab.querySelector("b").textContent;
+  document.getElementById("caption").textContent = tab.querySelector("span").textContent;
+  look.hidden = name !== "main"; look.classList.remove("light");
+  look.querySelectorAll("button").forEach((b, i) => b.setAttribute("aria-pressed", i === 0));
+  mark.hidden = !tab.dataset.mark;
+  if (tab.dataset.mark) {
+    const [left, top, width, height] = tab.dataset.mark.split(" ").map(v => v + "%");
+    Object.assign(mark.style, { left, top, width, height });
+    mark.replaceChildren(mark.firstElementChild.cloneNode(true));
+  }
+  requestAnimationFrame(() => slide(tab));
+}));
+look.querySelectorAll("button").forEach(button => button.addEventListener("click", () => {
+  look.classList.toggle("light", button.dataset.look === "light");
+  show(button.dataset.look);
+  look.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b === button));
+}));
+const current = () => tabs.find(t => t.getAttribute("aria-selected") === "true");
+addEventListener("resize", () => { at = null; slide(current()); });
+slide(current());
 
-// A tapped screenshot grows into a full screen view and back.
+const commands = [["Change status…","S"],["Set priority…","P"],["Move to sprint…",""],["Mark as done…","⇧⌘↩"],["Add filter","F"],["New task","C"],["hb-b1 Offline sync for subscription changes",""],["hb-b2 Push notification when a box ships",""],["hb-b6 Price shows two currency symbols",""],["Show activity","⌘Y"],["Back","⌘["],["Settings","⌘,"]];
+const q = document.getElementById("q"), res = document.getElementById("res");
+let picked = 0, found = [];
+const glide = document.createElement("li"); glide.className = "glide"; glide.setAttribute("aria-hidden", "true");
+function place(n) {
+  picked = Math.max(0, Math.min(found.length - 1, n));
+  const li = res.children[picked + 1]; if (!li) return;
+  glide.style.transform = "translateY(" + li.offsetTop + "px)";
+  if (li.offsetTop < res.scrollTop) res.scrollTop = li.offsetTop - 8;
+  else if (li.offsetTop + li.offsetHeight > res.scrollTop + res.clientHeight) res.scrollTop = li.offsetTop + li.offsetHeight - res.clientHeight + 8;
+}
+function run() { const li = res.children[picked + 1]; if (!li || !found.length) return; li.classList.add("ran"); li.querySelector("kbd").textContent = "Done in the demo"; }
+/* Typed letters are underlined where they match. */
+function highlight(node, text, parts) {
+  const pattern = parts.filter(Boolean).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+  if (!pattern) { node.textContent = text; return; }
+  text.split(new RegExp("(" + pattern + ")", "i")).forEach((piece, i) => { if (i % 2) { const m = document.createElement("mark"); m.textContent = piece; node.append(m); } else node.append(piece); });
+}
+function search() {
+  const parts = q.value.toLowerCase().split(/\s+/);
+  found = commands.filter(([text]) => parts.every(word => text.toLowerCase().includes(word)));
+  res.replaceChildren(glide, ...(found.length ? found : [["No matching task or command",""]]).map(([text, key], i) => {
+    const li = document.createElement("li"), label = document.createElement("span"), kbd = document.createElement("kbd");
+    highlight(label, text, parts); kbd.textContent = key; li.append(label, kbd);
+    li.addEventListener("pointerenter", () => place(i)); li.addEventListener("click", run);
+    return li;
+  }));
+  glide.hidden = !found.length; res.scrollTop = 0; place(0);
+}
+q.addEventListener("input", search);
+q.addEventListener("keydown", e => {
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); place(picked + (e.key === "ArrowDown" ? 1 : -1)); }
+  else if (e.key === "Enter") run();
+});
+search();
+
+/* Arrow keys move through the features. */
+tabList.addEventListener("keydown", event => {
+  const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
+  if (!step) return;
+  event.preventDefault();
+  const next = tabs[(tabs.indexOf(current()) + step + tabs.length) % tabs.length];
+  next.focus(); next.click();
+});
+
+/* The line under the bar is reading progress. */
+const nav = document.querySelector("nav");
+const progress = () => nav.style.setProperty("--read", Math.min(scrollY / (document.documentElement.scrollHeight - innerHeight), 1).toFixed(3));
+addEventListener("scroll", progress, { passive: true });
+progress();
+
+/* A clicked screenshot grows into a full screen view and back. */
 const dialog = document.querySelector("dialog");
 const viewer = dialog.querySelector(".viewer");
 const big = viewer.querySelector("img");
-let origin = null;
 function morph(from, to, change) {
-  if (!document.startViewTransition || still.matches) return change();
+  if (!document.startViewTransition || calm) return change();
   from.style.viewTransitionName = "shot";
   document.startViewTransition(() => {
     from.style.viewTransitionName = "";
@@ -344,25 +405,21 @@ function morph(from, to, change) {
     to.style.viewTransitionName = "shot";
   }).finished.finally(() => { to.style.viewTransitionName = ""; });
 }
-document.querySelectorAll(".media img").forEach(image => {
-  image.tabIndex = 0;
-  image.setAttribute("role", "button");
-  const open = () => {
-    origin = image;
-    big.src = image.src;
-    big.alt = image.alt;
-    big.decode().catch(() => {}).then(() => morph(image, big, () => { viewer.classList.remove("full"); dialog.showModal(); cycle(); }));
-  };
-  image.addEventListener("click", open);
-  image.addEventListener("keydown", event => {
-    if (event.key === "Enter" || event.key === " ") { event.preventDefault(); open(); }
-  });
+const enlarge = () => {
+  big.src = pic.src; big.alt = pic.alt;
+  big.decode().catch(() => {}).then(() => morph(pic, big, () => { viewer.classList.remove("full"); dialog.showModal(); }));
+};
+pic.tabIndex = 0;
+pic.setAttribute("role", "button");
+pic.addEventListener("click", enlarge);
+pic.addEventListener("keydown", event => {
+  if (event.key === "Enter" || event.key === " ") { event.preventDefault(); enlarge(); }
 });
-const close = () => morph(big, origin, () => { dialog.close(); cycle(); });
-dialog.querySelector(".close").addEventListener("click", close);
-dialog.addEventListener("cancel", event => { event.preventDefault(); close(); });
+const shut = () => morph(big, pic, () => dialog.close());
+dialog.querySelector(".close").addEventListener("click", shut);
+dialog.addEventListener("cancel", event => { event.preventDefault(); shut(); });
 big.addEventListener("click", () => viewer.classList.toggle("full"));
-viewer.addEventListener("click", event => { if (event.target === viewer) close(); });
+viewer.addEventListener("click", event => { if (event.target === viewer) shut(); });
 
 const copy = document.getElementById("copy");
 copy.addEventListener("click", async () => {
@@ -376,5 +433,6 @@ copy.addEventListener("click", async () => {
   setTimeout(() => { copy.textContent = "Copy"; }, 2000);
 });
 </script>
+<script src="nav.js"></script>
 </body>
 </html>
