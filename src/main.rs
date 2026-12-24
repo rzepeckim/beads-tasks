@@ -1,6 +1,9 @@
 mod bd;
 mod edit;
+mod filter;
+mod journal;
 mod model;
+mod nav;
 mod time;
 mod ui;
 

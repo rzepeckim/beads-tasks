@@ -1,7 +1,13 @@
 [package]
-name = "beads-viewer"
+name = "beads-tasks"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.90"
+description = "Native Mac task manager for Beads (bd) projects"
+license = "MIT"
+repository = "https://github.com/rzepeckim/beads-tasks"
+keywords = ["beads", "macos", "appkit", "task-manager"]
+publish = false
 
 [dependencies]
 dispatch2 = "0.3.1"

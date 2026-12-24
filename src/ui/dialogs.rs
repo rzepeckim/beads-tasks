@@ -1,11 +1,14 @@
 //! Modal questions, all `NSAlert` with a stock accessory view.
 
 use super::{Controller, choices, widgets};
+use crate::filter::{Column, Operator, Rule};
 use crate::time;
 use objc2::rc::Retained;
 use objc2::{MainThreadOnly, sel};
 use objc2_app_kit::*;
-use objc2_foundation::{NSCalendar, NSDate, NSPoint, NSRect, NSSize, NSString, ns_string};
+use objc2_foundation::{
+    NSCalendar, NSDate, NSPoint, NSRect, NSSize, NSString, NSUserDefaults, ns_string,
+};
 
 fn rect(width: f64, height: f64) -> NSRect {
     NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(width, height))
@@ -76,7 +79,7 @@ pub fn pick_date(c: &Controller) -> Option<String> {
     ask(&alert, "Set Date").then(|| iso(&picker.dateValue()))
 }
 
-fn menu_of(list: &[choices::Choice], c: &Controller) -> Retained<NSPopUpButton> {
+pub fn menu_of(list: &[choices::Choice], c: &Controller) -> Retained<NSPopUpButton> {
     let popup = NSPopUpButton::initWithFrame_pullsDown(
         NSPopUpButton::alloc(c.mtm()),
         rect(110.0, 24.0),
@@ -103,7 +106,7 @@ fn menu_of(list: &[choices::Choice], c: &Controller) -> Retained<NSPopUpButton> 
     popup
 }
 
-fn value(popup: &NSPopUpButton, list: &[choices::Choice]) -> String {
+pub fn value(popup: &NSPopUpButton, list: &[choices::Choice]) -> String {
     let index = popup.indexOfSelectedItem().max(0) as usize;
     list.get(index)
         .and_then(|c| c.command.split_once('='))
@@ -111,62 +114,61 @@ fn value(popup: &NSPopUpButton, list: &[choices::Choice]) -> String {
         .unwrap_or_default()
 }
 
-/// The `bd create` arguments, or `None` when cancelled or left without a title.
-pub fn new_task(sprints: &[String], sprint: Option<&str>, c: &Controller) -> Option<Vec<String>> {
-    let alert = alert("New task", "", c);
-    let view = NSView::initWithFrame(NSView::alloc(c.mtm()), rect(380.0, 190.0));
-
-    let title = input("Title", rect(380.0, 24.0), c);
-    title.setFrameOrigin(NSPoint::new(0.0, 166.0));
-    view.addSubview(&title);
-
-    let scroll = NSTextView::scrollableTextView(c.mtm());
-    scroll.setFrame(rect(380.0, 124.0));
-    scroll.setFrameOrigin(NSPoint::new(0.0, 34.0));
-    scroll.setBorderType(NSBorderType::BezelBorder);
-    let description = scroll
-        .documentView()
-        .and_then(|v| v.downcast::<NSTextView>().ok())
-        .expect("scrollableTextView has a text view");
-    description.setRichText(false);
-    description.setFont(Some(&NSFont::systemFontOfSize(13.0)));
-    view.addSubview(&scroll);
-
-    let types = choices::types("task");
-    let priorities = choices::priorities(Some(2));
-    let sprint_list = choices::sprints(sprints, sprint);
-    let popups = [
-        (menu_of(&types, c), 0.0),
-        (menu_of(&priorities, c), 128.0),
-        (menu_of(&sprint_list, c), 256.0),
-    ];
-    for (popup, x) in &popups {
-        popup.setFrame(NSRect::new(NSPoint::new(*x, 0.0), NSSize::new(124.0, 24.0)));
-        view.addSubview(popup);
+/// Asks once before changing several tasks at a time, unless switched off.
+pub fn confirm_bulk(title: &str, c: &Controller) -> bool {
+    let defaults = NSUserDefaults::standardUserDefaults();
+    let key = NSString::from_str("skipBulkConfirm");
+    if defaults.boolForKey(&key) {
+        return true;
     }
+    let alert = alert(
+        title,
+        "Every selected task changes. You can undo it with ⌘Z.",
+        c,
+    );
+    alert.setShowsSuppressionButton(true);
+    let agreed = ask(&alert, "Change");
+    let silenced = alert
+        .suppressionButton()
+        .is_some_and(|b| b.state() == NSControlStateValueOn);
+    if agreed && silenced {
+        defaults.setBool_forKey(true, &key);
+    }
+    agreed
+}
+
+/// Operator and value of a column filter, or `None` when cancelled.
+pub fn filter_rule(column: Column, draft: Option<&Rule>, c: &Controller) -> Option<Rule> {
+    let alert = alert(&format!("Filter by {}", column.title()), "", c);
+    let view = NSView::initWithFrame(NSView::alloc(c.mtm()), rect(360.0, 24.0));
+    let operators = column.operators();
+    let popup = NSPopUpButton::initWithFrame_pullsDown(
+        NSPopUpButton::alloc(c.mtm()),
+        rect(130.0, 24.0),
+        false,
+    );
+    for operator in operators {
+        popup.addItemWithTitle(&NSString::from_str(operator.title()));
+    }
+    let field = input(column.hint(), rect(220.0, 24.0), c);
+    field.setFrameOrigin(NSPoint::new(140.0, 0.0));
+    if let Some(rule) = draft {
+        let index = operators.iter().position(|&o| o == rule.operator);
+        popup.selectItemAtIndex(index.unwrap_or(0) as isize);
+        field.setStringValue(&NSString::from_str(&rule.value));
+    }
+    view.addSubview(&popup);
+    view.addSubview(&field);
     alert.setAccessoryView(Some(&view));
-    alert.window().setInitialFirstResponder(Some(&title));
-    if !ask(&alert, "Create") {
+    alert.window().setInitialFirstResponder(Some(&field));
+    if !ask(&alert, "Filter") {
         return None;
     }
-    let name = title.stringValue().to_string().trim().to_string();
-    if name.is_empty() {
-        return None;
-    }
-    let mut command = vec![
-        "create".to_string(),
-        format!("--title={name}"),
-        format!("--type={}", value(&popups[0].0, &types)),
-        format!("--priority={}", value(&popups[1].0, &priorities)),
-        "--silent".to_string(),
-    ];
-    let text = description.string().to_string();
-    if !text.trim().is_empty() {
-        command.push(format!("--description={}", text.trim_end()));
-    }
-    let label = value(&popups[2].0, &sprint_list);
-    if !label.is_empty() {
-        command.push(format!("--labels={label}"));
-    }
-    Some(command)
+    let index = popup.indexOfSelectedItem().max(0) as usize;
+    let operator = operators.get(index).copied().unwrap_or(Operator::Contains);
+    Some(Rule::new(
+        column,
+        operator,
+        &field.stringValue().to_string(),
+    ))
 }
