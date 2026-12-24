@@ -1,0 +1,44 @@
+#!/bin/sh
+# Renders the raw screenshots from the fictional demo projects (debug build).
+# Usage: scripts/screenshots.sh [output directory]
+set -eu
+cd "$(dirname "$0")/.."
+
+out="${1:-target/screenshots}"
+demo="$(mktemp -d)/demo"
+mkdir -p "$out"
+cargo build --quiet
+python3 scripts/demo.py "$demo" >/dev/null 2>&1
+projects="$demo/projects"
+
+shot() { # name, what to show, selected task, appearance
+    # The debug build keeps its own settings; start every shot from nothing.
+    defaults delete beads-tasks >/dev/null 2>&1 || true
+    BEADS_SUPPORT_DIR="$demo/support" BEADS_SNAPSHOT="$out/$1.png" BEADS_SNAPSHOT_SHOW="$2" \
+        BEADS_SNAPSHOT_SELECT="$3" BEADS_APPEARANCE="${4:-dark}" \
+        perl -e 'alarm shift; exec @ARGV' 60 target/debug/beads-tasks "$projects/harbor-app" "$projects/harbor-api" "$projects/harbor-web" \
+        >/dev/null 2>"$out/$1.log" || { echo "$1 failed"; cat "$out/$1.log"; }
+    echo "$out/$1.png"
+}
+
+shot main "" hb-b1
+shot light "" hb-b1 light
+shot detail inspector hb-b1
+shot detail-light inspector hb-b1 light
+shot filter filter hb-b1
+shot sprint sprintview hb-b3
+shot multi multi,inspector hb-b5
+shot compose task hb-b1
+shot compose-more task,more hb-b1
+shot new-sprint sprint hb-b1
+shot activity activity hb-b1
+shot guide guide hb-b1
+if [ "${CHECK_SHEETS:-}" = 1 ]; then
+    for way in escape cancel command-w; do
+        rm -f "$out/exit-$way.sheet.png"
+        shot "exit-$way" "task,more,$way" hb-b1
+        if [ -e "$out/exit-$way.sheet.png" ]; then echo "FAIL: $way left the sheet open"; else echo "ok: $way closes the sheet"; fi
+    done
+fi
+defaults delete beads-tasks >/dev/null 2>&1 || true
+rm -rf "$(dirname "$demo")"
