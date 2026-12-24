@@ -4,176 +4,397 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Beads Tasks: a native Mac app for Beads projects</title>
-<meta name="description" content="See every Beads (bd) project, sprint and task in a fast native Mac app. AppKit and Rust, no web view.">
+<meta name="description" content="See every Beads (bd) project, sprint and task in a fast native Mac app, with dependent work laid out in order. AppKit and Rust, no web view.">
+<meta name="theme-color" content="#111214">
 <meta property="og:title" content="Beads Tasks">
-<meta property="og:description" content="Your Beads projects, natively on the Mac.">
+<meta property="og:description" content="Your Beads queue, in order, on your Mac.">
 <meta property="og:image" content="https://rzepeckim.github.io/beads-tasks/assets/main.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/icon.png">
+<link rel="preload" href="assets/fonts/Overpass.ttf" as="font" type="font/ttf" crossorigin>
 <style>
-:root { --text: #1d1d1f; --soft: #6e6e73; --bg: #fff; --tint: #f5f5f7; --link: #0066cc; --dark: #000; }
+@font-face { font-family: Overpass; src: url(assets/fonts/Overpass.ttf) format("truetype"); font-weight: 100 900; font-display: swap; }
+:root {
+  --ink: #111214; --white: #fff; --blue: #0b3d91; --blue-deep: #082c6b; --yellow: #ffc917;
+  --grey: #4b5058; --rule: #c9ced6; --on-blue: #d5e0f7; --rail: 10px;
+  --side: max(20px, calc((100vw - 1180px) / 2));
+}
 * { box-sizing: border-box; margin: 0; }
 html { scroll-behavior: smooth; }
-body { font: 17px/1.47 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
-  color: var(--text); background: var(--bg); -webkit-font-smoothing: antialiased; overflow-x: hidden; }
-a { color: var(--link); text-decoration: none; }
-a:hover { text-decoration: underline; }
-img { max-width: 100%; display: block; }
-nav { position: sticky; top: 0; z-index: 9; backdrop-filter: saturate(180%) blur(20px);
-  -webkit-backdrop-filter: saturate(180%) blur(20px); background: rgba(255,255,255,.72);
-  border-bottom: 1px solid rgba(0,0,0,.08); font-size: 13px; }
-nav div { max-width: 1024px; margin: auto; display: flex; align-items: center; gap: 24px; padding: 11px 20px; }
-nav strong { font-size: 19px; margin-right: auto; font-weight: 600; }
-nav a { color: var(--text); opacity: .8; }
-.button { display: inline-block; background: #0071e3; color: #fff !important; opacity: 1 !important;
-  border-radius: 980px; padding: 12px 22px; font-size: 17px; }
-.button:hover { background: #0077ed; text-decoration: none; }
-nav .button { font-size: 12px; padding: 4px 11px; }
-section { padding: 110px 20px; text-align: center; }
-h1 { font-size: clamp(48px, 9vw, 96px); line-height: 1.04; letter-spacing: -.02em; font-weight: 700; }
-h2 { font-size: clamp(34px, 5.5vw, 56px); line-height: 1.07; letter-spacing: -.01em; font-weight: 700; }
-h3 { font-size: 21px; margin-bottom: 6px; }
-.lead { font-size: clamp(19px, 2.4vw, 26px); color: var(--soft); max-width: 700px; margin: 18px auto 0; font-weight: 500; }
-.actions { display: flex; gap: 26px; justify-content: center; align-items: center; margin-top: 30px; flex-wrap: wrap; }
-.shot { max-width: 1120px; margin: 60px auto 0; }
-.shot img { border-radius: 14px; box-shadow: 0 30px 80px rgba(0,0,0,.28); }
-.hero { padding-top: 90px; }
-.hero .icon { width: 108px; margin: 0 auto 18px; }
-.zoom { transform: scale(var(--zoom, 1)); transform-origin: top center; will-change: transform; }
-.dark { background: var(--dark); color: #f5f5f7; }
-.dark .lead { color: #a1a1a6; }
-.tint { background: var(--tint); }
-.gradient { background: linear-gradient(90deg, #2fbf71, #3e8bff 55%, #ff9f0a); -webkit-background-clip: text;
-  background-clip: text; color: transparent; }
-.stats, .grid { display: grid; gap: 20px; max-width: 1024px; margin: 60px auto 0; }
-.stats { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
-.stats b { display: block; font-size: 64px; letter-spacing: -.02em; }
-.stats span { color: #a1a1a6; }
-.fine { font-size: 12px; color: #86868b; margin-top: 46px; }
-.grid { grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); text-align: left; }
-.tile { background: var(--bg); border-radius: 22px; padding: 30px; color: var(--soft);
-  transition: transform .35s cubic-bezier(.2,.8,.2,1), box-shadow .35s; }
-.tile:hover { transform: translateY(-6px); box-shadow: 0 18px 40px rgba(0,0,0,.10); }
-.tile h3 { color: var(--text); }
-.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 24px; max-width: 1120px; margin: 60px auto 0; }
-.pair img { border-radius: 12px; }
-.pair p { color: var(--soft); margin-top: 14px; }
-pre { background: #1d1d1f; color: #f5f5f7; border-radius: 14px; padding: 20px; max-width: 760px;
-  margin: 34px auto 0; text-align: left; overflow-x: auto; font: 14px/1.7 "SF Mono", ui-monospace, Menlo, monospace; }
-footer { font-size: 12px; color: var(--soft); background: var(--tint); padding: 30px 20px; text-align: center; }
-.reveal { opacity: 0; transform: translateY(48px);
-  transition: opacity .9s ease, transform .9s cubic-bezier(.2,.8,.2,1); }
-.reveal.in { opacity: 1; transform: none; }
-@media (max-width: 640px) { nav a:not(.button) { display: none; } section { padding: 70px 16px; } }
-@media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto; }
-  .reveal { opacity: 1; transform: none; transition: none; }
-  .zoom { transform: none; }
+body { font: 18px/1.55 Overpass, system-ui, sans-serif; color: var(--ink); background: var(--white); }
+img { max-width: 100%; height: auto; display: block; }
+a { color: var(--blue); text-underline-offset: .18em; text-decoration-thickness: 2px; }
+::selection { background: var(--yellow); color: var(--ink); }
+:focus-visible { outline: 3px solid var(--yellow); outline-offset: 3px; }
+h1, h2 { line-height: 1.05; letter-spacing: -.015em; text-wrap: balance; }
+h1 { font-size: clamp(2.7rem, 7.2vw, 5.6rem); font-weight: 850; }
+h2 { font-size: clamp(2rem, 4vw, 3.1rem); font-weight: 800; }
+p { max-width: 62ch; text-wrap: pretty; }
+
+.bar { background: var(--ink); color: var(--white); padding: 0 var(--side); display: flex; align-items: center; gap: 28px; min-height: 62px; }
+.bar a { color: var(--white); text-decoration: none; font-weight: 600; font-size: 1rem; }
+.bar a:hover { text-decoration: underline; }
+.bar .name { display: flex; align-items: center; gap: 10px; margin-right: auto; font-weight: 850; font-size: 1.25rem; }
+.name img { width: 30px; }
+
+.button { display: inline-block; border: 0; cursor: pointer; font: 800 1.1rem/1 Overpass, system-ui, sans-serif;
+  padding: 17px 24px 14px; border-radius: 6px; background: var(--yellow); color: var(--ink); text-decoration: none; }
+.button:hover { background: #ffd74d; }
+.button:active { transform: translateY(1px); }
+
+.hero { background: var(--blue); color: var(--white); padding: clamp(40px, 6vw, 76px) var(--side) 56px; }
+.hero-top { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 40px; align-items: end; }
+.hero p { color: var(--on-blue); font-size: 1.25rem; }
+.hero a:not(.button) { color: var(--white); }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px; margin-top: 22px; }
+
+.ride { margin-top: clamp(38px, 5vw, 62px); }
+.line { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); list-style: none; padding: 0; }
+.stop { position: relative; padding: 50px 18px 0 0; }
+.stop::before { content: ""; position: absolute; left: 0; right: 0; top: 11px; height: var(--rail); background: rgba(255,255,255,.28); }
+.stop::after { content: ""; position: absolute; left: 0; top: 0; width: 32px; height: 32px; border-radius: 50%;
+  background: var(--blue); border: 7px solid var(--white); transition: background .35s, border-color .35s, box-shadow .35s; }
+.stop:last-child::before { right: auto; width: 16px; }
+.fill { position: absolute; z-index: 0; left: 0; top: 11px; height: var(--rail); width: 100%; background: var(--yellow);
+  transform: scaleX(0); transform-origin: left; transition: transform .55s cubic-bezier(.16,1,.3,1); }
+.stop:last-child .fill { display: none; }
+.stop.done .fill { transform: scaleX(1); }
+.stop.done::after { z-index: 1; background: var(--yellow); border-color: var(--yellow); }
+.stop.now::after { z-index: 1; background: var(--yellow); box-shadow: 0 0 0 6px rgba(255,201,23,.35); }
+.stop.locked { color: var(--on-blue); }
+.stop code { font: 700 .95rem Overpass, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.stop .title { margin: 4px 0 8px; font-weight: 800; font-size: clamp(1.05rem, 1.8vw, 1.35rem); line-height: 1.2; color: var(--white); }
+.state { font-weight: 800; font-size: .95rem; }
+.stop.now .state, .stop.done .state { color: var(--yellow); }
+.control { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 22px; margin-top: 30px; }
+.control p { color: var(--on-blue); font-size: 1rem; }
+
+.window { padding: clamp(36px, 5vw, 64px) var(--side) 0; background: linear-gradient(var(--blue) 0 34%, var(--white) 34%); }
+.views { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.views button { font: 800 1rem/1 Overpass, system-ui, sans-serif; padding: 12px 16px 9px; border: 2px solid rgba(255,255,255,.4);
+  border-radius: 6px; background: none; color: var(--white); cursor: pointer; position: relative; overflow: hidden; }
+.views button[aria-pressed="true"] { background: var(--white); border-color: var(--white); color: var(--ink); }
+.views button[aria-pressed="true"]::after { content: ""; position: absolute; left: 0; bottom: 0; height: 4px; width: 100%;
+  background: var(--yellow); transform-origin: left; transform: scaleX(0); }
+.views.playing button[aria-pressed="true"]::after { animation: timer 5s linear forwards; }
+@keyframes timer { to { transform: scaleX(1); } }
+.stage { position: relative; aspect-ratio: 2640 / 1485; border-radius: 12px; overflow: hidden; background: #1e1e1e; }
+.stage img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; border-radius: 0; opacity: 0; visibility: hidden;
+  transform: scale(1.06); transition: opacity .6s ease, transform .9s cubic-bezier(.16,1,.3,1), visibility 0s .6s; }
+.stage img.on { opacity: 1; visibility: visible; transform: none; transition: opacity .6s ease, transform .9s cubic-bezier(.16,1,.3,1); }
+.zoomable { cursor: zoom-in; }
+.station figure img { transition: transform .35s cubic-bezier(.16,1,.3,1); }
+.station figure img:hover { transform: scale(1.015); }
+@supports (animation-timeline: view()) {
+  .station figure { animation: approach linear both; animation-timeline: view(); animation-range: entry 0% cover 34%; }
+  @keyframes approach { from { transform: scale(.86); } to { transform: none; } }
 }
+dialog { border: 0; padding: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; background: transparent; color: var(--white); }
+dialog::backdrop { background: rgba(8,10,14,.93); }
+.viewer { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100%; padding: 16px; gap: 12px; }
+.viewer .tools { display: flex; gap: 10px; justify-content: flex-end; }
+.viewer button { font: 800 1rem/1 Overpass, system-ui, sans-serif; padding: 12px 16px 9px; border: 0; border-radius: 6px;
+  background: var(--white); color: var(--ink); cursor: pointer; }
+.pane { overflow: auto; display: grid; place-items: center; min-height: 0; }
+.pane img { max-height: 100%; max-width: 100%; object-fit: contain; cursor: zoom-in; border-radius: 10px; min-height: 0; }
+.pane.full { display: block; }
+.pane.full img { max-height: none; max-width: none; width: 2000px; cursor: zoom-out; }
+.viewer p { justify-self: center; text-align: center; color: #c3c7ce; font-size: 1rem; }
+::view-transition-group(shot) { animation-duration: .4s; animation-timing-function: cubic-bezier(.16,1,.3,1); }
+
+main { position: relative; padding: 0 var(--side); }
+.station { position: relative; padding: clamp(68px, 9vw, 120px) 0 0 62px; }
+.station::before { content: ""; position: absolute; left: 10px; top: 0; bottom: 0; width: var(--rail); background: var(--blue); }
+.station > h2 { position: relative; margin-bottom: 16px; }
+.station > h2::before { content: ""; position: absolute; left: -62px; top: .08em; width: 30px; height: 30px; border-radius: 50%;
+  background: var(--white); border: 7px solid var(--ink); }
+.station > p { font-size: 1.15rem; color: var(--grey); }
+.station figure { margin-top: 34px; }
+.station figure img { border-radius: 10px; }
+figcaption { margin-top: 12px; color: var(--grey); font-size: 1rem; }
+.sheets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; align-items: start; }
+
+.guide { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 48px; margin-top: 34px; border-top: 4px solid var(--ink); }
+.guide div { border-bottom: 1px solid var(--rule); padding: 18px 0 14px; display: grid; grid-template-columns: minmax(0, 11rem) minmax(0, 1fr); gap: 16px; }
+.guide dt { font-weight: 800; line-height: 1.3; }
+.guide dd { color: var(--grey); }
+
+table { border-collapse: collapse; width: 100%; max-width: 640px; margin-top: 30px; border-top: 4px solid var(--ink); font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 13px 0 10px; border-bottom: 1px solid var(--rule); }
+th { font-weight: 600; }
+td { text-align: right; white-space: nowrap; padding-left: 16px; font-weight: 850; font-size: 1.4rem; }
+.station .fine { font-size: .9rem; margin-top: 14px; }
+
+.terminus { background: var(--ink); color: var(--white); margin-top: 0; padding: clamp(68px, 9vw, 110px) var(--side) 80px; }
+main .station:last-child { padding-bottom: clamp(68px, 9vw, 110px); }
+main .station:last-child::after { content: ""; position: absolute; left: -5px; bottom: 0; width: 40px; height: var(--rail); background: var(--blue); }
+.terminus p { color: #c3c7ce; margin-top: 16px; }
+.terminus a:not(.button) { color: var(--white); }
+.command { display: flex; align-items: stretch; margin-top: 30px; max-width: 900px; border: 2px solid #3a3d44; border-radius: 8px; }
+pre { flex: 1; min-width: 0; overflow-x: auto; padding: 18px 20px; font: 14px/1.9 ui-monospace, "SF Mono", Menlo, monospace;
+  scrollbar-width: thin; scrollbar-color: #5a5e66 transparent; }
+.command .button { border-radius: 0 5px 5px 0; min-width: 104px; }
+footer { background: var(--ink); color: #a7abb3; padding: 22px var(--side) 34px; font-size: .9rem; border-top: 1px solid #33363c; }
+
+@media (max-width: 820px) {
+  .bar { gap: 18px; } .bar .hide { display: none; }
+  .hero-top, .sheets, .guide { grid-template-columns: minmax(0, 1fr); }
+  .hero-top { gap: 22px; }
+  .line { grid-template-columns: minmax(0, 1fr); }
+  .stop { padding: 0 0 30px 52px; }
+  .stop::before { left: 11px; right: auto; top: 0; bottom: 0; width: var(--rail); height: auto; }
+  .stop:last-child::before { width: var(--rail); bottom: auto; height: 16px; }
+  .fill { left: 11px; top: 0; width: var(--rail); height: 100%; transform: scaleY(0); transform-origin: top; }
+  .stop.done .fill { transform: scaleY(1); }
+  .station { padding-left: 44px; }
+  .station::before { left: 8px; width: 6px; }
+  .station > h2::before { left: -44px; width: 24px; height: 24px; border-width: 6px; }
+  main .station:last-child::after { left: -4px; width: 30px; height: 6px; }
+  .guide div { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .command { display: block; } .command .button { width: 100%; border-radius: 0 0 5px 5px; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; animation: none !important; } }
 </style>
-<noscript><style>.reveal { opacity: 1; transform: none; }</style></noscript>
 </head>
 <body>
-<nav><div>
-  <strong>Beads Tasks</strong>
-  <a href="#features">Features</a>
-  <a href="#performance">Performance</a>
+<header class="bar">
+  <a class="name" href="#top"><img src="assets/icon.png" alt="" width="30" height="30">Beads Tasks</a>
+  <a class="hide" href="#task">Tour</a>
+  <a class="hide" href="#weight">Performance</a>
   <a href="#install">Install</a>
   <a href="https://github.com/rzepeckim/beads-tasks">GitHub</a>
-  <a class="button" href="https://github.com/rzepeckim/beads-tasks/releases/latest">Download</a>
-</div></nav>
+</header>
 
-<section class="hero">
-  <img class="icon" src="assets/icon.png" alt="">
-  <h1>Every task.<br><span class="gradient">Natively.</span></h1>
-  <p class="lead">Beads Tasks shows your <a href="https://github.com/gastownhall/beads">Beads</a> projects, sprints and queue in a real Mac app. No web view, no account, no server.</p>
-  <div class="actions">
-    <a class="button" href="https://github.com/rzepeckim/beads-tasks/releases/latest">Download for Mac</a>
-    <a href="https://github.com/rzepeckim/beads-tasks">View the source &rsaquo;</a>
+<div class="hero" id="top">
+  <div class="hero-top">
+    <h1>Know what comes next.</h1>
+    <div>
+      <p>Beads Tasks is a real Mac app for your <a href="https://github.com/gastownhall/beads">Beads</a> projects. Work that depends on other work is laid out in order. No web view, no account, no server.</p>
+      <div class="actions">
+        <a class="button" href="https://github.com/rzepeckim/beads-tasks/releases/latest">Download for Mac</a>
+        <a href="#install">Install from Terminal</a>
+      </div>
+    </div>
   </div>
-  <div class="shot zoom"><img src="assets/main.png" alt="Main window: sidebar with projects and sprints, progress bar and the task queue, with callouts"></div>
-</section>
 
-<section class="dark" id="performance">
-  <h2 class="reveal">Light on your Mac.</h2>
-  <p class="lead reveal">Written in Rust on AppKit. It sits quietly until your tasks change.</p>
-  <div class="stats">
-    <div class="reveal"><b class="gradient">54 MB</b><span>memory footprint when idle</span></div>
-    <div class="reveal"><b class="gradient">0%</b><span>CPU when idle</span></div>
-    <div class="reveal"><b class="gradient">1.2 MB</b><span>app size on Apple silicon</span></div>
-    <div class="reveal"><b class="gradient">0</b><span>web views or browser engines</span></div>
+  <div class="ride">
+    <ol class="line" aria-label="Demo queue of three dependent tasks">
+      <li class="stop now"><span class="fill"></span><code>hb-b1, step 1 of 3</code><p class="title">Offline sync for subscription changes</p><span class="state">In progress</span></li>
+      <li class="stop locked"><span class="fill"></span><code>hb-b3, step 2 of 3</code><p class="title">Conflict screen for edits made offline</p><span class="state">Blocked</span></li>
+      <li class="stop locked"><span class="fill"></span><code>hb-b4, step 3 of 3</code><p class="title">Retry queue with exponential backoff</p><span class="state">Blocked</span></li>
+      <li class="stop locked"><span class="fill"></span><code>sprint s04</code><p class="title">Chain finished</p><span class="state">Waiting</span></li>
+    </ol>
+    <div class="control">
+      <button class="button" type="button" id="advance">Close hb-b1</button>
+      <p id="status" role="status">A demo with invented tasks. Close one and the next unlocks.</p>
+    </div>
   </div>
-  <p class="fine">Measured with footprint(1) and ps(1) on an Apple silicon Mac, about 50 seconds after launch, with three demo projects (32 tasks). The short-lived bd processes that read the data are not included.</p>
-</section>
+</div>
 
-<section id="features">
-  <h2 class="reveal">The whole task, at a glance.</h2>
-  <p class="lead reveal">Fields edit in place. Blockers are one click away. The timeline shows how long each step took, newest first.</p>
-  <div class="shot reveal"><img src="assets/detail.png" alt="Task inspector with editable fields, blocked tasks and activity timeline" loading="lazy"></div>
-</section>
-
-<section class="dark">
-  <h2 class="reveal">Filter any column.</h2>
-  <p class="lead reveal">Right-click a header to compare numbers, match text or use a regular expression. Click a value to filter by it.</p>
-  <div class="shot reveal"><img src="assets/filter.png" alt="Two active filters above the task table" loading="lazy"></div>
-</section>
-
-<section>
-  <h2 class="reveal">New work in seconds.</h2>
-  <p class="lead reveal">The fields you need first, the rest one click away. Create a sprint while you create the task.</p>
-  <div class="pair">
-    <div class="reveal"><img src="assets/compose.png" alt="New task sheet" loading="lazy"><p>Title, description, type, priority, sprint, assignee and labels.</p></div>
-    <div class="reveal"><img src="assets/new-sprint.png" alt="New sprint sheet" loading="lazy"><p>Name a sprint and move the selected tasks into it.</p></div>
+<div class="window">
+  <div class="views" role="group" aria-label="Screens of the app"><button type="button" aria-pressed="true">Queue</button><button type="button" aria-pressed="false">Sprint</button><button type="button" aria-pressed="false">Task</button><button type="button" aria-pressed="false">Many at once</button><button type="button" aria-pressed="false">Light</button></div>
+  <div class="stage">
+    <img class="on" src="assets/main.png" width="2640" height="1122" alt="Main window: projects and sprints in the sidebar, a progress bar, and the numbered task queue">
+    <img src="assets/sprint.png" width="2640" height="1485" alt="One sprint with its progress and tasks">
+    <img src="assets/detail.png" width="2160" height="1600" alt="Task inspector next to the queue">
+    <img src="assets/multi.png" width="2160" height="1241" alt="Several tasks selected with the context menu">
+    <img src="assets/light.png" width="2640" height="1122" alt="The main window in light appearance">
   </div>
-</section>
+</div>
 
-<section class="dark">
-  <h2 class="reveal">Know what changed.</h2>
-  <p class="lead reveal">One window lists recent changes across projects, or only the ones you made. Double-click to jump to the task.</p>
-  <div class="shot reveal"><img src="assets/activity.png" alt="Activity window" loading="lazy"></div>
-</section>
+<main>
+  <section class="station" id="task">
+    <h2>Stop anywhere for the details</h2>
+    <p>Fields edit in place. What a task blocks is one click away. The timeline shows how long each step took, newest first.</p>
+    <figure><img src="assets/detail.png" width="2160" height="1600" alt="Task inspector with editable fields, blocked tasks and activity timeline" loading="lazy"></figure>
+  </section>
 
-<section class="tint">
-  <h2 class="reveal">Feels like the Mac, because it is.</h2>
-  <div class="grid">
-    <div class="tile reveal"><h3>Back and forward.</h3>Move between the tasks you opened, with buttons or &#8984;[ and &#8984;].</div>
-    <div class="tile reveal"><h3>A path you can click.</h3>Project and sprint sit in the title bar. Click the project to return.</div>
-    <div class="tile reveal"><h3>A queue in order.</h3>Tasks linked by dependencies are numbered step by step.</div>
-    <div class="tile reveal"><h3>Many at once.</h3>Shift and Command select; change status, priority or sprint together.</div>
-    <div class="tile reveal"><h3>Drag and drop.</h3>Drop a project folder on the sidebar. Drag tasks out as text.</div>
-    <div class="tile reveal"><h3>Asks before it breaks things.</h3>Deleting, closing and bulk changes are confirmed with native dialogs.</div>
-    <div class="tile reveal"><h3>Undo.</h3>&#8984;Z reverses changes to task fields.</div>
-    <div class="tile reveal"><h3>Light and dark.</h3>Follows the system, or your choice in Settings.</div>
-    <div class="tile reveal"><h3>Stays on your machine.</h3>Every read and write goes through your local bd. Nothing is sent anywhere.</div>
-  </div>
-  <div class="pair">
-    <div class="reveal"><img src="assets/light.png" alt="Light appearance" loading="lazy"><p>Light appearance.</p></div>
-    <div class="reveal"><img src="assets/guide.png" alt="Welcome guide" loading="lazy"><p>A four-step welcome guide you can skip.</p></div>
-  </div>
-</section>
+  <section class="station">
+    <h2>Filter any column</h2>
+    <p>Right-click a header to compare numbers, match text or use a regular expression. Click a value to filter by it.</p>
+    <figure><img src="assets/filter.png" width="2160" height="713" alt="Two active filters above the task table" loading="lazy"></figure>
+  </section>
 
-<section id="install">
-  <h2 class="reveal">Get it.</h2>
-  <p class="lead reveal">macOS 14 or later, plus the bd command line tool.</p>
-  <pre class="reveal">brew install beads
+  <section class="station">
+    <h2>Add work without leaving</h2>
+    <p>The fields you need first, the rest one click away.</p>
+    <div class="sheets">
+      <figure><img src="assets/compose.png" width="1268" height="1004" alt="New task sheet" loading="lazy"><figcaption>Title, description, type, priority, sprint, assignee and labels.</figcaption></figure>
+      <figure><img src="assets/new-sprint.png" width="1268" height="1176" alt="New sprint sheet" loading="lazy"><figcaption>Name a sprint and move the selected tasks into it.</figcaption></figure>
+    </div>
+  </section>
+
+  <section class="station">
+    <h2>See what changed</h2>
+    <p>One window lists recent changes across projects, or only the ones you made. Double-click to jump to the task.</p>
+    <figure><img src="assets/activity.png" width="1800" height="1104" alt="Activity window listing recent changes" loading="lazy"></figure>
+  </section>
+
+  <section class="station">
+    <h2>It behaves like a Mac app</h2>
+    <dl class="guide">
+      <div><dt>Back and forward</dt><dd>Move between the tasks you opened, with buttons or &#8984;[ and &#8984;].</dd></div>
+      <div><dt>A path you can click</dt><dd>Project and sprint sit in the title bar. Click the project to return.</dd></div>
+      <div><dt>Many at once</dt><dd>Shift and Command select, then change status, priority or sprint together.</dd></div>
+      <div><dt>Drag and drop</dt><dd>Drop a project folder on the sidebar. Drag tasks out as text.</dd></div>
+      <div><dt>Confirmations</dt><dd>Deleting, closing and bulk changes ask first, in native dialogs.</dd></div>
+      <div><dt>Undo</dt><dd>&#8984;Z reverses changes to task fields.</dd></div>
+      <div><dt>Light and dark</dt><dd>Follows the system, or your choice in Settings.</dd></div>
+      <div><dt>Stays local</dt><dd>Every read and write goes through your local bd. Nothing is sent anywhere.</dd></div>
+    </dl>
+    <figure><img src="assets/light.png" width="2640" height="1122" alt="The main window in light appearance" loading="lazy"><figcaption>Light appearance.</figcaption></figure>
+  </section>
+
+  <section class="station" id="weight">
+    <h2>It travels light</h2>
+    <p>Written in Rust on AppKit. It sits quietly until your tasks change.</p>
+    <table>
+      <tr><th scope="row">Memory footprint when idle</th><td>54 MB</td></tr>
+      <tr><th scope="row">CPU when idle</th><td>0%</td></tr>
+      <tr><th scope="row">Download size</th><td>1.2 MB</td></tr>
+      <tr><th scope="row">Web views or browser engines</th><td>0</td></tr>
+    </table>
+    <p class="fine">Measured with footprint(1) and ps(1) on an Apple silicon Mac, about 50 seconds after launch, with three demo projects (32 tasks). The short-lived bd processes that read the data are not included.</p>
+  </section>
+</main>
+
+<section class="terminus" id="install">
+  <h2>Get it on your Mac</h2>
+  <p>macOS 14 or later, plus the bd command line tool.</p>
+  <div class="command">
+    <pre id="commands" tabindex="0">brew install beads
 curl -fsSL https://raw.githubusercontent.com/rzepeckim/beads-tasks/main/scripts/install.sh | sh</pre>
-  <p class="lead reveal">Or <a href="https://github.com/rzepeckim/beads-tasks/releases/latest">download the zip</a>. The app is not notarized, so after a browser download macOS asks you to confirm it once in System Settings, Privacy &amp; Security, Open Anyway.</p>
+    <button class="button" type="button" id="copy">Copy</button>
+  </div>
+  <p>Or <a href="https://github.com/rzepeckim/beads-tasks/releases/latest">download the zip</a>. The app is not notarized, so after a browser download macOS asks you to confirm it once in System Settings, Privacy &amp; Security, Open Anyway.</p>
 </section>
 
-<footer>MIT License. Beads Tasks is an independent project and is not affiliated with the Beads authors. Screenshots use invented demo data.</footer>
+<footer>MIT License. Beads Tasks is an independent project and is not affiliated with the Beads authors. Screenshots and the demo queue use invented data.</footer>
+
+<dialog id="viewer" aria-label="Screenshot viewer">
+  <div class="viewer">
+    <div class="tools"><button type="button" data-step="-1">Previous</button><button type="button" data-step="1">Next</button><button type="button" data-close autofocus>Close</button></div>
+    <div class="pane"><img alt=""></div>
+    <p></p>
+  </div>
+</dialog>
 
 <script>
-const seen = new IntersectionObserver(entries => {
-  for (const entry of entries) {
-    if (entry.isIntersecting) { entry.target.classList.add("in"); seen.unobserve(entry.target); }
-  }
-}, { threshold: .12 });
-document.querySelectorAll(".reveal").forEach(element => seen.observe(element));
+const stops = [...document.querySelectorAll(".stop")];
+const advance = document.getElementById("advance");
+const status = document.getElementById("status");
+const ids = ["hb-b1", "hb-b3", "hb-b4"];
+const intro = status.textContent;
+let at = 0;
 
-const hero = document.querySelector(".zoom");
-const grow = () => hero.style.setProperty("--zoom", (.9 + Math.min(scrollY / 500, 1) * .1).toFixed(3));
-addEventListener("scroll", grow, { passive: true });
-grow();
+function show() {
+  stops.forEach((stop, index) => {
+    const state = index < at ? "done" : index === at && at < ids.length ? "now" : "locked";
+    const last = index === ids.length;
+    stop.className = "stop " + (last && at === ids.length ? "done" : state);
+    stop.querySelector(".state").textContent = last
+      ? (at === ids.length ? "Done" : "Waiting")
+      : state === "done" ? "Done" : state === "now" ? (index ? "Ready" : "In progress") : "Blocked";
+  });
+  advance.textContent = at < ids.length ? "Close " + ids[at] : "Start over";
+  status.textContent = at === 0 ? intro
+    : at < ids.length ? ids[at - 1] + " closed. " + ids[at] + " is unlocked."
+    : "The whole chain is done.";
+}
+advance.addEventListener("click", () => { at = at < ids.length ? at + 1 : 0; show(); });
+
+const copy = document.getElementById("copy");
+copy.addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(document.getElementById("commands").textContent);
+    copy.textContent = "Copied";
+  } catch {
+    getSelection().selectAllChildren(document.getElementById("commands"));
+    copy.textContent = "Press ⌘C";
+  }
+  setTimeout(() => { copy.textContent = "Copy"; }, 2000);
+});
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+const views = document.querySelector(".views");
+const tabs = [...views.children];
+const shots = [...document.querySelectorAll(".stage img")];
+const stage = document.querySelector(".stage");
+let view = 0, timer = 0, chosen = false, visible = false;
+
+function select(index) {
+  view = (index + shots.length) % shots.length;
+  shots.forEach((shot, i) => shot.classList.toggle("on", i === view));
+  tabs.forEach((tab, i) => tab.setAttribute("aria-pressed", i === view));
+  schedule();
+}
+function schedule() {
+  clearTimeout(timer);
+  views.classList.remove("playing");
+  if (chosen || !visible || still.matches || viewer.open || stage.matches(":hover")) return;
+  void views.offsetWidth;
+  views.classList.add("playing");
+  timer = setTimeout(() => select(view + 1), 5000);
+}
+tabs.forEach((tab, i) => tab.addEventListener("click", () => { chosen = true; select(i); }));
+stage.addEventListener("pointerenter", schedule);
+stage.addEventListener("pointerleave", schedule);
+
+const viewer = document.getElementById("viewer");
+const pane = viewer.querySelector(".pane");
+const big = pane.querySelector("img");
+const caption = viewer.querySelector("p");
+const all = [...document.querySelectorAll(".stage img, .station figure img")];
+let current = 0, origin = null;
+
+function fill(index) {
+  current = (index + all.length) % all.length;
+  big.src = all[current].src;
+  big.alt = caption.textContent = all[current].alt;
+  pane.classList.remove("full");
+}
+// Shared element transition: the thumbnail grows into the viewer and back.
+function morph(from, to, change) {
+  if (!document.startViewTransition || still.matches) return change();
+  from.style.viewTransitionName = "shot";
+  document.startViewTransition(() => {
+    from.style.viewTransitionName = "";
+    change();
+    to.style.viewTransitionName = "shot";
+  }).finished.finally(() => { to.style.viewTransitionName = ""; });
+}
+function open(image) {
+  origin = image;
+  morph(image, big, () => { fill(all.indexOf(image)); viewer.showModal(); schedule(); });
+}
+function close() {
+  morph(big, origin, () => { viewer.close(); schedule(); });
+}
+all.forEach(image => {
+  image.classList.add("zoomable");
+  image.tabIndex = 0;
+  image.setAttribute("role", "button");
+  image.addEventListener("click", () => open(image));
+  image.addEventListener("keydown", event => {
+    if (event.key === "Enter" || event.key === " ") { event.preventDefault(); open(image); }
+  });
+});
+function step(by) {
+  if (!document.startViewTransition || still.matches) return fill(current + by);
+  big.style.viewTransitionName = "shot";
+  document.startViewTransition(async () => { fill(current + by); await big.decode().catch(() => {}); })
+    .finished.finally(() => { big.style.viewTransitionName = ""; });
+}
+viewer.querySelectorAll("[data-step]").forEach(button => button.addEventListener("click", () => step(Number(button.dataset.step))));
+viewer.querySelector("[data-close]").addEventListener("click", close);
+viewer.addEventListener("cancel", event => { event.preventDefault(); close(); });
+viewer.addEventListener("keydown", event => {
+  if (event.key === "ArrowRight") step(1);
+  if (event.key === "ArrowLeft") step(-1);
+});
+big.addEventListener("click", () => pane.classList.toggle("full"));
+pane.addEventListener("click", event => { if (event.target === pane) close(); });
+
+new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; schedule(); }, { threshold: .4 }).observe(stage);
 </script>
 </body>
 </html>

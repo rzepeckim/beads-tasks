@@ -25,7 +25,7 @@ AppKit and Rust. No web view, no account, no server.
 
 ## Light on your Mac
 
-| Memory footprint, idle | CPU, idle | App size (Apple silicon) | Browser engines |
+| Memory footprint, idle | CPU, idle | Download size | Browser engines |
 |:---:|:---:|:---:|:---:|
 | **54 MB** | **0%** | **1.2 MB** | **none** |
 
