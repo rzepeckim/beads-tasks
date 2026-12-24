@@ -19,6 +19,13 @@ use std::cell::{OnceCell, RefCell};
 const TARGET: f64 = 16.0;
 const LINE: f64 = 8.0;
 const TILE: f64 = 52.0;
+/// The states that always have a tile.
+const TILES: [Filter; 4] = [
+    Filter::Queue,
+    Filter::InProgress,
+    Filter::Blocked,
+    Filter::Done,
+];
 
 /// (tasks, colour, command) for each state, left to right.
 #[derive(Default)]
@@ -171,7 +178,7 @@ fn attributes(font: &NSFont, color: &NSColor) -> Retained<NSDictionary<NSString,
     NSDictionary::from_slices(&keys, &values)
 }
 
-/// A clickable figure; without a command it only informs.
+/// A clickable figure.
 fn tile(
     icon: &str,
     color: &NSColor,
@@ -196,15 +203,11 @@ fn tile(
     let spoken = NSString::from_str(&format!("{title}: {figure}"));
     this.setAccessibilityLabel(Some(&spoken));
     this.setToolTip(Some(&spoken));
-    if command.is_empty() {
-        this.setEnabled(false);
-    } else {
-        this.setIdentifier(Some(&NSString::from_str(command)));
-        // SAFETY: the controller outlives its views and answers `run:`.
-        unsafe {
-            this.setTarget(Some(c));
-            this.setAction(Some(sel!(run:)));
-        }
+    this.setIdentifier(Some(&NSString::from_str(command)));
+    // SAFETY: the controller outlives its views and answers `run:`.
+    unsafe {
+        this.setTarget(Some(c));
+        this.setAction(Some(sel!(run:)));
     }
     widgets::shrinkable(&this);
     this
@@ -245,6 +248,10 @@ pub fn show(
     }
     let accent = NSColor::controlAccentColor();
     for (&of, count) in Filter::ALL.iter().zip(counts) {
+        // The other states are reached from the bar and get a tile only while shown.
+        if !TILES.contains(&of) && of != filter {
+            continue;
+        }
         let (icon, color) = match of {
             Filter::Queue => ("tray.full", &accent),
             Filter::InProgress => ("circle.lefthalf.filled", &active),
@@ -254,19 +261,19 @@ pub fn show(
             Filter::Done => ("checkmark.circle.fill", &done),
             Filter::All => ("square.stack", &to_do),
         };
-        let command = format!("filter={}", of.title().to_lowercase());
+        // Clicking the tile that is already on widens the list to everything.
+        let next = match of {
+            Filter::All if filter == of => Filter::Queue,
+            _ if filter == of => Filter::All,
+            _ => of,
+        };
+        let command = format!("filter={}", next.title().to_lowercase());
         let count = count.to_string();
         let view = tile(icon, color, &count, of.title(), &command, of == filter, c);
         if let (Filter::InProgress, Some(age)) = (of, figures.longest) {
             let tip = format!("Oldest running for {}", time::duration(age));
             view.setToolTip(Some(&NSString::from_str(&tip)));
         }
-        tiles.addArrangedSubview(&view);
-    }
-    if figures.sprints > 0 {
-        let sprints = format!("{}/{}", figures.sprints_done, figures.sprints);
-        let red = NSColor::systemRedColor();
-        let view = tile("flag.fill", &red, &sprints, "Sprints", "", false, c);
         tiles.addArrangedSubview(&view);
     }
 }
