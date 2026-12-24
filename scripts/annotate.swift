@@ -1,0 +1,152 @@
+// Turns the raw screenshots into the annotated pictures of the README and site.
+// Usage: swift scripts/annotate.swift target/screenshots docs/assets
+import AppKit
+
+// Positions are in a picture 2000 points wide and are scaled to the real size.
+struct Note {
+    let text: String
+    let label: CGPoint
+    let target: CGPoint
+}
+
+let notes: [String: [Note]] = [
+    "main": [
+        Note(text: "Path: click to go back", label: CGPoint(x: 1130, y: 232), target: CGPoint(x: 975, y: 66)),
+        Note(text: "New task, bug or sprint", label: CGPoint(x: 1330, y: 320), target: CGPoint(x: 1372, y: 70)),
+        Note(text: "The whole project in one bar", label: CGPoint(x: 1300, y: 480), target: CGPoint(x: 1520, y: 140)),
+        Note(text: "Running work stays on top", label: CGPoint(x: 1780, y: 520), target: CGPoint(x: 1895, y: 356)),
+        Note(text: "Locked until earlier steps are done", label: CGPoint(x: 1300, y: 640), target: CGPoint(x: 1070, y: 558)),
+        Note(text: "Sprints and their progress", label: CGPoint(x: 180, y: 640), target: CGPoint(x: 160, y: 545)),
+    ],
+    "filter": [
+        Note(text: "Right-click a header to filter", label: CGPoint(x: 1310, y: 300), target: CGPoint(x: 765, y: 256)),
+        Note(text: "Numbers, text or regular expressions", label: CGPoint(x: 1330, y: 206), target: CGPoint(x: 1000, y: 206)),
+    ],
+    "detail": [
+        Note(text: "Edit any field in place", label: CGPoint(x: 1190, y: 880), target: CGPoint(x: 1500, y: 390)),
+        Note(text: "What this task blocks", label: CGPoint(x: 1210, y: 940), target: CGPoint(x: 1500, y: 915)),
+        Note(text: "Time between every step", label: CGPoint(x: 1210, y: 1105), target: CGPoint(x: 1505, y: 1105)),
+    ],
+    "multi": [
+        Note(text: "Change several tasks at once", label: CGPoint(x: 1260, y: 890), target: CGPoint(x: 1200, y: 780)),
+    ],
+    "light": [],
+    "detail-light": [],
+    "sprint": [],
+    "activity": [],
+]
+
+// Sheets are saved on their own; put them back over their window.
+let sheets = ["compose", "compose-more", "new-sprint", "guide"]
+
+let arguments = CommandLine.arguments
+guard arguments.count == 3 else {
+    print("usage: annotate.swift <raw directory> <output directory>")
+    exit(2)
+}
+let source = URL(fileURLWithPath: arguments[1])
+let destination = URL(fileURLWithPath: arguments[2])
+try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+
+func load(_ name: String) -> CGImage {
+    let url = source.appendingPathComponent(name)
+    guard let data = try? Data(contentsOf: url), let rep = NSBitmapImageRep(data: data),
+          let image = rep.cgImage
+    else {
+        print("missing \(url.path)")
+        exit(1)
+    }
+    return image
+}
+
+func render(_ name: String, width: Int, height: Int, draw: (CGContext) -> Void) {
+    let context = CGContext(
+        data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+        space: CGColorSpace(name: CGColorSpace.sRGB)!,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+    draw(context)
+    let rep = NSBitmapImageRep(cgImage: context.makeImage()!)
+    try! rep.representation(using: .png, properties: [:])!
+        .write(to: destination.appendingPathComponent("\(name).png"))
+}
+
+func annotate(_ note: Note, in context: CGContext, scale: CGFloat, height: CGFloat) {
+    func point(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x * scale, y: height - p.y * scale) }
+    let accent = NSColor(srgbRed: 1, green: 0.62, blue: 0.04, alpha: 1)
+    let attributes: [NSAttributedString.Key: Any] = [
+        .font: NSFont.systemFont(ofSize: 22 * scale, weight: .semibold),
+        .foregroundColor: NSColor.black,
+    ]
+    let text = note.text as NSString
+    let size = text.size(withAttributes: attributes)
+    let centre = point(note.label)
+    let pill = CGRect(
+        x: centre.x - size.width / 2 - 18 * scale, y: centre.y - size.height / 2 - 10 * scale,
+        width: size.width + 36 * scale, height: size.height + 20 * scale)
+    let end = point(note.target)
+
+    // A gentle curve from the edge of the label that faces the target.
+    let beside = end.x < pill.minX || end.x > pill.maxX
+    let start = beside
+        ? CGPoint(x: end.x < centre.x ? pill.minX : pill.maxX, y: centre.y)
+        : CGPoint(x: centre.x, y: end.y > centre.y ? pill.maxY : pill.minY)
+    let control = beside
+        ? CGPoint(x: (start.x + end.x) / 2, y: start.y)
+        : CGPoint(x: start.x, y: (start.y + end.y) / 2)
+    context.setStrokeColor(accent.cgColor)
+    context.setLineWidth(3.5 * scale)
+    context.setLineCap(.round)
+    context.move(to: start)
+    context.addQuadCurve(to: end, control: control)
+    context.strokePath()
+
+    let angle = atan2(end.y - control.y, end.x - control.x)
+    context.setFillColor(accent.cgColor)
+    context.move(to: end)
+    for side in [-0.45, 0.45] {
+        context.addLine(to: CGPoint(
+            x: end.x - 18 * scale * cos(angle + side), y: end.y - 18 * scale * sin(angle + side)))
+    }
+    context.fillPath()
+
+    context.addPath(CGPath(
+        roundedRect: pill, cornerWidth: pill.height / 2, cornerHeight: pill.height / 2, transform: nil))
+    context.fillPath()
+    text.draw(at: CGPoint(x: pill.minX + 18 * scale, y: pill.minY + 10 * scale), withAttributes: attributes)
+}
+
+for (name, list) in notes {
+    let image = load("\(name).png")
+    render(name, width: image.width, height: image.height) { context in
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        for note in list {
+            annotate(note, in: context, scale: CGFloat(image.width) / 2000, height: CGFloat(image.height))
+        }
+    }
+}
+
+for name in sheets {
+    let window = load("\(name).png")
+    let sheet = load("\(name).sheet.png")
+    render(name, width: window.width, height: window.height) { context in
+        context.draw(window, in: CGRect(x: 0, y: 0, width: window.width, height: window.height))
+        let top: CGFloat = 104
+        let fit = min(1, (CGFloat(window.height) - top - 20) / CGFloat(sheet.height))
+        let width = CGFloat(sheet.width) * fit
+        let height = CGFloat(sheet.height) * fit
+        let frame = CGRect(
+            x: (CGFloat(window.width) - width) / 2, y: CGFloat(window.height) - top - height,
+            width: width, height: height)
+        let shape = CGPath(roundedRect: frame, cornerWidth: 24, cornerHeight: 24, transform: nil)
+        context.saveGState()
+        context.setShadow(offset: CGSize(width: 0, height: -24), blur: 60, color: NSColor.black.cgColor)
+        context.addPath(shape)
+        context.setFillColor(NSColor.black.cgColor)
+        context.fillPath()
+        context.restoreGState()
+        context.addPath(shape)
+        context.clip()
+        context.draw(sheet, in: frame)
+    }
+}
