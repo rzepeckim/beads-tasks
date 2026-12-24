@@ -11,184 +11,31 @@
 <meta property="og:image" content="https://rzepeckim.github.io/beads-tasks/assets/main.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/icon.png">
-<style>
-:root { --ink: #10141c; --soft: #555d6b; --mist: #eef1f5; --snow: #f4f6fa; --dim: #8b94a5; --night: #0b0e14; --line: #262d3b;
-  --done: #2fd07a; --now: #3f8cff; --held: #ff9d42; --ease: cubic-bezier(.16,1,.3,1); --page: min(1120px, 100vw - 44px); }
-* { box-sizing: border-box; margin: 0; }
-html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
-body { font: 17px/1.5 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; color: var(--ink); background: #fff;
-  -webkit-font-smoothing: antialiased; overflow-x: clip; }
-img { display: block; max-width: 100%; }
-a { color: #0b62d6; text-underline-offset: 3px; }
-:focus-visible { outline: 3px solid var(--now); outline-offset: 3px; }
-h1, h2 { text-wrap: balance; font-weight: 800; }
-h1 { font-size: clamp(3rem, 8vw, 5.9rem); line-height: .98; letter-spacing: -.04em; }
-h2 { font-size: clamp(2.2rem, 5.6vw, 3.9rem); line-height: 1.04; letter-spacing: -.035em; }
-.wrap { width: var(--page); margin: 0 auto; }
-.lead { font-size: clamp(1.1rem, 2vw, 1.35rem); line-height: 1.45; color: var(--soft); max-width: 30em; }
-.black { background: var(--night); color: var(--snow); } .black .lead { color: var(--dim); } .black a { color: #7fb2ff; }
-.mist { background: var(--mist); }
-
-/* The navigation underlines the current section and fills with reading progress. */
-nav { position: sticky; top: 0; z-index: 20; height: 56px; background: var(--night); color: var(--snow); border-bottom: 1px solid var(--line); font-size: 13px; }
-nav .wrap { display: flex; align-items: center; gap: 28px; height: 100%; }
-nav a { color: var(--dim); text-decoration: none; } nav a:hover, nav a[aria-current] { color: var(--snow); }
-nav .name { font-size: 17px; font-weight: 700; color: var(--snow); white-space: nowrap; }
-.sections { flex: 1; display: flex; justify-content: center; gap: clamp(10px, 3vw, 36px); min-width: 0; }
-.progress { position: absolute; left: 0; bottom: -1px; width: 100%; height: 2px; background: var(--now); transform-origin: left; transform: scaleX(var(--read, 0)); }
-
-.button { display: inline-flex; align-items: center; gap: 10px; border: 0; cursor: pointer; font: inherit; font-weight: 650; text-decoration: none;
-  background: var(--snow); color: var(--ink); border-radius: 12px; padding: 13px 20px; transition: transform .3s var(--ease); }
-.black a.button { color: var(--ink); }
-.button:hover { transform: translateY(-2px); }
-.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 28px; margin-top: 32px; }
-
-.hero { padding: clamp(48px, 8vw, 110px) 0 clamp(70px, 9vw, 120px); }
-.intro { display: flex; flex-direction: column; align-items: center; text-align: center; }
-.intro .actions { justify-content: center; }
-.hero .lead { margin-top: 20px; }
-.device { width: min(1200px, 100vw - 32px); margin: clamp(56px, 8vw, 96px) auto 0; }
-.frame { border-radius: clamp(8px, 1.4vw, 14px); overflow: hidden; border: 1px solid var(--line); aspect-ratio: 2640 / 1240;
-  transform: scale(calc(.92 + var(--p, 1) * .08)); }
-.frame img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
-.js .rise { animation: rise .9s var(--ease) both; }
-.js .intro .rise:nth-child(2) { animation-delay: .07s; } .js .intro .rise:nth-child(3) { animation-delay: .14s; }
-@keyframes rise { from { opacity: 0; transform: translateY(24px); } }
-
-.story { position: relative; }
-.pin { position: sticky; top: 56px; height: calc(100vh - 56px); height: calc(100svh - 56px); display: flex; flex-direction: column;
-  justify-content: center; gap: clamp(20px, 4vh, 40px); }
-.captions { display: grid; width: min(1200px, 100vw - 32px); margin: 0 auto; }
-.steps { display: flex; gap: 8px; width: min(1200px, 100vw - 32px); margin: 0 auto; }
-.steps span { width: 34px; height: 3px; border-radius: 2px; background: var(--line); transition: background-color .4s var(--ease); }
-.steps span.on { background: var(--snow); }
-.captions p { grid-area: 1 / 1; font-size: clamp(1.3rem, 2.8vw, 2rem); line-height: 1.25; letter-spacing: -.02em; font-weight: 600; max-width: 26em;
-  color: var(--dim); text-wrap: balance; opacity: 0; transform: translateY(18px); transition: opacity .5s var(--ease), transform .7s var(--ease); }
-.captions p strong { color: var(--snow); font-weight: 600; }
-.captions p.on { opacity: 1; transform: none; }
-.lens { width: min(1200px, 100vw - 32px); margin: 0 auto; aspect-ratio: 2640 / 1600; max-height: 66svh; overflow: hidden;
-  border-radius: clamp(10px, 1.4vw, 16px); border: 1px solid var(--line); position: relative; background: #1e1e1e; }
-.lens img { position: absolute; top: 0; left: 0; width: 100%; height: auto; max-width: none; transform-origin: 0 0; will-change: transform; }
-.beat { height: 90vh; }
-
-.highlights { padding: clamp(80px, 10vw, 130px) 0; }
-.rail { display: flex; gap: 20px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin-top: 46px;
-  padding: 0 max(22px, (100vw - 1120px) / 2); scroll-padding: 0 max(22px, (100vw - 1120px) / 2); overscroll-behavior-x: contain; }
-.rail::-webkit-scrollbar { display: none; }
-.card { flex: 0 0 min(960px, 100vw - 44px); scroll-snap-align: start; background: var(--night); color: var(--snow); border-radius: 16px;
-  overflow: hidden; display: flex; flex-direction: column; transition: transform .6s var(--ease), opacity .6s var(--ease); }
-.js .card:not(.on) { transform: translateY(18px); opacity: .45; }
-.card p { padding: clamp(24px, 3.4vw, 40px) clamp(22px, 4vw, 48px) 0; font-size: clamp(1.1rem, 2.2vw, 1.55rem); line-height: 1.3;
-  font-weight: 600; color: var(--dim); max-width: 34em; }
-.card p strong { color: var(--snow); font-weight: 600; }
-.media { position: relative; height: clamp(300px, 46vw, 540px); margin-top: 26px; overflow: hidden; }
-.media img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: var(--at, 50% 0);
-  transform: scale(var(--z, 1)); transform-origin: var(--at, 50% 0); cursor: zoom-in; }
-.media.sheet img { object-fit: contain; object-position: 50% 100%; transform: none; padding: 0 22px 30px; }
-.controls { display: flex; align-items: center; gap: 24px; margin-top: 30px; }
-.dots { display: flex; }
-.dots button { width: 40px; height: 34px; border: 0; padding: 0 3px; background: none; cursor: pointer; display: grid; align-items: center; }
-.dots i { height: 3px; border-radius: 2px; background: #c3cad5; }
-.dots button[aria-current="true"] i { background: linear-gradient(90deg, var(--ink) var(--fill), #c3cad5 0); }
-.playing .dots button[aria-current="true"] i { animation: fill 5s linear both; }
-@property --fill { syntax: "<percentage>"; inherits: false; initial-value: 100%; }
-@keyframes fill { from { --fill: 0%; } to { --fill: 100%; } }
-.play { border: 0; background: none; cursor: pointer; width: 34px; height: 34px; display: grid; place-items: center; }
-.play svg { width: 16px; height: 16px; fill: var(--ink); }
-
-.appearance { height: 240vh; }
-.appearance .pin { align-items: center; text-align: center; }
-.compare { position: relative; width: min(1200px, 100vw - 32px); aspect-ratio: 2640 / 1600; max-height: 64svh; border-radius: clamp(10px, 1.4vw, 16px);
-  overflow: hidden; box-shadow: 0 30px 70px -30px rgba(0,0,0,.45); }
-.compare::before, .compare::after { content: ""; position: absolute; z-index: 1; left: calc((1 - var(--p, .5)) * 100%); }
-.compare::before { top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--now); }
-.compare::after { top: calc(50% - 22px); width: 6px; height: 44px; margin-left: -3px; border-radius: 3px; background: var(--now); }
-.compare img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 30% 0; }
-.compare img + img { clip-path: inset(0 0 0 calc((1 - var(--p, .5)) * 100%)); }
-
-.numbers { padding: clamp(80px, 10vw, 140px) 0; }
-.numbers dl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 64px; }
-.numbers dl div { display: flex; flex-direction: column-reverse; justify-content: flex-end; position: relative; padding: 28px 16px 0 0; }
-.numbers dl div::before { content: ""; position: absolute; left: 0; right: 16px; top: 0; height: 1px; background: var(--line); }
-.numbers dd { font-size: clamp(2.8rem, 6.4vw, 5.2rem); line-height: 1; letter-spacing: -.045em; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.numbers dt { color: var(--dim); margin-top: 8px; max-width: 12em; }
-.fine { font-size: 12px; line-height: 1.6; color: var(--dim); max-width: 640px; margin-top: 56px; }
-
-.details { padding: clamp(80px, 10vw, 140px) 0; }
-.details dl { margin-top: 48px; }
-.details dl div { display: grid; grid-template-columns: minmax(0, 17rem) minmax(0, 1fr); gap: 4px 26px; align-items: baseline; padding: 22px 0; border-top: 1px solid #d5dbe4; }
-.details dt { font-size: 1.15rem; font-weight: 700; letter-spacing: -.01em; }
-.details dd { color: var(--soft); }
-
-.get { padding: clamp(80px, 10vw, 130px) 0; }
-.get .lead { margin-top: 14px; }
-.command { background: var(--night); color: var(--snow); border-radius: 14px; max-width: 880px; margin-top: 40px; padding: 8px 8px 8px 0; display: flex; align-items: center; text-align: left; }
-pre { flex: 1; min-width: 0; overflow-x: auto; padding: 14px 24px; font: 13px/2 ui-monospace, "SF Mono", Menlo, monospace; scrollbar-width: none; }
-.get > .wrap > p.note { font-size: 14px; color: var(--soft); max-width: 560px; margin-top: 22px; }
-.get .actions a.button { background: var(--ink); color: #fff; }
-footer { font-size: 12px; color: var(--soft); border-top: 1px solid #d2d2d7; padding: 20px 0 calc(34px + env(safe-area-inset-bottom)); }
-
-.js .reveal { opacity: 0; transform: translateY(40px); transition: opacity .9s var(--ease), transform 1s var(--ease); }
-.js .reveal.in { opacity: 1; transform: none; }
-.js .details .reveal { transform: translateX(-16px); } .js .details .reveal.in { transform: none; }
-
-dialog { border: 0; padding: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; background: transparent; }
-dialog::backdrop { background: rgba(0,0,0,.94); }
-.viewer { height: 100%; overflow: auto; display: grid; place-items: center; padding: 70px 12px 30px; }
-.viewer img { max-width: 100%; max-height: calc(100dvh - 100px); border-radius: 10px; cursor: zoom-in; }
-.viewer.full { display: block; } .viewer.full img { max-width: none; max-height: none; width: 1800px; cursor: zoom-out; }
-.close { position: fixed; top: 14px; right: 14px; width: 40px; height: 40px; border-radius: 50%; border: 0; background: #2c2c2e; color: #fff; cursor: pointer; display: grid; place-items: center; }
-.close svg { width: 14px; height: 14px; stroke: currentColor; stroke-width: 2; }
-::view-transition-group(shot) { animation-duration: .45s; animation-timing-function: var(--ease); }
-
-@media (max-width: 734px) {
-  nav .wrap { gap: 14px; } nav .name { font-size: 15px; }
-  .sections a:not([aria-current]) { display: none; }
-  .numbers dl { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 48px; }
-  .details dl div { grid-template-columns: minmax(0, 1fr); }
-  .frame { aspect-ratio: 4 / 5; } .frame img { object-position: 38% 0; }
-  .lens { aspect-ratio: 3 / 4; max-height: 62svh; }
-  .compare { aspect-ratio: 3 / 4; max-height: 62svh; } .compare img { object-position: 45% 0; }
-  .card { flex-basis: calc(100vw - 56px); border-radius: 22px; }
-  .rail { gap: 12px; }
-  .media { height: 420px; }
-  .media img { object-position: var(--at-small, var(--at, 50% 0)); transform-origin: var(--at-small, var(--at, 50% 0)); transform: scale(var(--z-small, var(--z, 1))); }
-  .media.sheet img { transform: none; object-position: 50% 50%; padding: 0 12px 22px; }
-  .command { display: block; padding: 8px; } .command .button { width: 100%; justify-content: center; }
-  pre { padding: 10px 14px 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
-}
-@media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto; }
-  *, *::before { transition: none !important; animation: none !important; }
-  .js .reveal { opacity: 1; transform: none; }
-  .frame { transform: none; }
-}
-</style>
+<link rel="stylesheet" href="site.css">
 <script>document.documentElement.classList.add("js");</script>
 </head>
 <body>
 <nav><div class="wrap">
-  <a class="name" href="#top">Beads Tasks</a>
-  <div class="sections">
-    <a href="#top">Queue</a>
-    <a href="#closeup">Window</a>
-    <a href="#highlights">Actions</a>
-    <a href="#performance">Weight</a>
-    <a href="#get">Get it</a>
+  <a class="name" href="./" aria-label="Beads Tasks"><img src="assets/icon.png" width="26" height="26" alt=""><span>Beads Tasks</span></a>
+  <div class="tabs">
+    <a href="./" aria-current="page">Overview</a>
+    <a href="guide.html">Documentation</a>
+    <a href="releases.html">Release notes</a>
   </div>
-  <a href="https://github.com/rzepeckim/beads-tasks">GitHub</a>
+  <a class="repo" href="https://github.com/rzepeckim/beads-tasks">GitHub</a>
+  <a class="button" href="https://github.com/rzepeckim/beads-tasks/releases/latest">Download</a>
 </div><i class="progress"></i></nav>
 
 <header class="hero black" id="top">
   <div class="wrap intro">
-    <h1 class="rise">Your queue, strung in order.</h1>
+    <h1 class="rise">Your Beads queue, in order.</h1>
     <p class="lead rise">Beads Tasks is a native Mac app for <a href="https://github.com/gastownhall/beads">Beads</a> projects. It shows what is running, what comes next and what has to wait.</p>
     <div class="actions rise">
       <a class="button" href="https://github.com/rzepeckim/beads-tasks/releases/latest">Download for Mac</a>
       <a href="#get">Install from Terminal</a>
     </div>
   </div>
-  <div class="device"><div class="frame"><img src="assets/site/main.webp" width="2640" height="1600" alt="Beads Tasks main window with projects, sprints and the task queue"></div></div>
+  <div class="device"><div class="frame"><img src="assets/site/main.webp" width="3960" height="2400" alt="Beads Tasks main window with projects, sprints and the task queue"></div></div>
 </header>
 
 <section class="story black" id="closeup" aria-label="A closer look at the main window">
@@ -201,7 +48,7 @@ dialog::backdrop { background: rgba(0,0,0,.94); }
       <p><strong>Sprints at a glance.</strong> See how far each one has come.</p>
       <p><strong>Know how long it takes.</strong> Running work shows its start and time spent.</p>
     </div>
-    <div class="lens"><img src="assets/site/main.webp" width="2640" height="1600" alt="" loading="lazy"></div>
+    <div class="lens"><div class="cam"><img src="assets/site/main.webp" width="3960" height="2400" alt=""><i class="mark" style="left:0.8%;top:6.9%;width:16.5%;height:37.6%"><svg class="box"><rect x="0" y="0" width="100%" height="100%" rx="6" pathLength="1"/></svg><svg class="pointer" viewBox="0 0 22 28"><path d="M1 1v21l5.6-5 3.6 9 4-1.6-3.6-8.8H18z" fill="#fff" stroke="#000" stroke-width="1.4"/></svg></i><i class="mark" style="left:19%;top:42.2%;width:11%;height:11.8%"><svg class="box"><rect x="0" y="0" width="100%" height="100%" rx="6" pathLength="1"/></svg><svg class="pointer" viewBox="0 0 22 28"><path d="M1 1v21l5.6-5 3.6 9 4-1.6-3.6-8.8H18z" fill="#fff" stroke="#000" stroke-width="1.4"/></svg></i><i class="mark" style="left:19.3%;top:15.2%;width:79.5%;height:1.8%"><svg class="box"><rect x="0" y="0" width="100%" height="100%" rx="6" pathLength="1"/></svg><svg class="pointer" viewBox="0 0 22 28"><path d="M1 1v21l5.6-5 3.6 9 4-1.6-3.6-8.8H18z" fill="#fff" stroke="#000" stroke-width="1.4"/></svg></i><i class="mark" style="left:2.5%;top:12%;width:9.5%;height:14.8%"><svg class="box"><rect x="0" y="0" width="100%" height="100%" rx="6" pathLength="1"/></svg><svg class="pointer" viewBox="0 0 22 28"><path d="M1 1v21l5.6-5 3.6 9 4-1.6-3.6-8.8H18z" fill="#fff" stroke="#000" stroke-width="1.4"/></svg></i><i class="mark" style="left:84.5%;top:30.3%;width:14.8%;height:6%"><svg class="box"><rect x="0" y="0" width="100%" height="100%" rx="6" pathLength="1"/></svg><svg class="pointer" viewBox="0 0 22 28"><path d="M1 1v21l5.6-5 3.6 9 4-1.6-3.6-8.8H18z" fill="#fff" stroke="#000" stroke-width="1.4"/></svg></i></div></div>
   </div>
   <div class="beat" data-focus="0.5 0.3 1 1"></div>
   <div class="beat" data-focus="0.3 0.4 1.9 2.7"></div>
@@ -211,20 +58,22 @@ dialog::backdrop { background: rgba(0,0,0,.94); }
 </section>
 
 <section class="highlights mist" id="highlights">
-  <h2 class="wrap reveal">What you do with it.</h2>
+  <h2 class="wrap reveal">Everyday work</h2>
   <div class="rail" tabindex="0" aria-label="Highlights">
-    <article class="card on"><p><strong>Edit in place.</strong> Every field, what a task blocks, and a timeline with the time between steps.</p>
-      <div class="media" style="--at: 100% 0; --z-small: 1.55"><img src="assets/site/detail.webp" alt="Task inspector with editable fields and activity timeline" loading="lazy"></div></article>
-    <article class="card"><p><strong>Filter any column.</strong> Compare numbers, match text or use a regular expression.</p>
-      <div class="media" style="--at: 30% 0; --z: 1.15; --at-small: 27% 0; --z-small: 1.5"><img src="assets/site/filter.webp" alt="Two active filters above the task table" loading="lazy"></div></article>
+    <article class="card on"><p><strong>Everything on &#8984;K.</strong> Jump to a task in any project and change its status, priority or sprint.</p>
+      <div class="media" style="--at: 50% 0; --z-small: 1" data-mark="26.4 17.9 47.3 3.7"><img src="assets/site/palette.webp" width="3960" height="2400" alt="Command palette over the task list" loading="lazy"></div></article>
+    <article class="card"><p><strong>Edit in place.</strong> Every field, what a task blocks, and a timeline with the time between steps.</p>
+      <div class="media" style="--at: 100% 0; --z-small: 1.55" data-mark="75 14.2 23.9 23.6"><img src="assets/site/detail.webp" width="3960" height="2400" alt="Task inspector with editable fields and activity timeline" loading="lazy"></div></article>
+    <article class="card"><p><strong>Filters stay in sight.</strong> Add one with F, then click any part of it to change it.</p>
+      <div class="media" style="--at: 30% 0; --z: 1.15; --at-small: 27% 0; --z-small: 1.5" data-mark="24.7 18.3 31.2 3"><img src="assets/site/filter.webp" width="3960" height="2400" alt="Two active filters above the task table" loading="lazy"></div></article>
     <article class="card"><p><strong>Add work fast.</strong> The fields you need first, the rest one click away.</p>
       <div class="media sheet"><img src="assets/site/compose.webp" alt="New task sheet" loading="lazy"></div></article>
     <article class="card"><p><strong>Start a sprint.</strong> Name it and move the selected tasks into it.</p>
       <div class="media sheet"><img src="assets/site/new-sprint.webp" alt="New sprint sheet" loading="lazy"></div></article>
-    <article class="card"><p><strong>Change many at once.</strong> Select, right-click, set status, priority or sprint.</p>
-      <div class="media" style="--at: 40% 10%; --z-small: 1.3"><img src="assets/site/multi.webp" alt="Several selected tasks with a context menu" loading="lazy"></div></article>
+    <article class="card"><p><strong>Change many at once.</strong> Select tasks, then set status, priority or sprint.</p>
+      <div class="media" style="--at: 40% 10%; --z-small: 1.3" data-mark="75.1 11.6 11 11.6"><img src="assets/site/multi.webp" width="3960" height="2400" alt="Several selected tasks with actions for all of them" loading="lazy"></div></article>
     <article class="card"><p><strong>See what changed.</strong> Recent changes across projects, or only yours.</p>
-      <div class="media" style="--at: 0 0; --z-small: 1.25"><img src="assets/site/activity.webp" alt="Activity window listing recent changes" loading="lazy"></div></article>
+      <div class="media" style="--at: 0 0; --z-small: 1.25" data-mark="1.3 7.9 20.4 4.5"><img src="assets/site/activity.webp" width="2700" height="1656" alt="Activity window listing recent changes" loading="lazy"></div></article>
   </div>
   <div class="controls wrap">
     <div class="dots"></div>
@@ -234,7 +83,7 @@ dialog::backdrop { background: rgba(0,0,0,.94); }
 
 <section class="appearance">
   <div class="pin">
-    <h2>Day shift, night shift.</h2>
+    <h2>Dark and light</h2>
     <div class="compare">
       <img src="assets/site/main.webp" alt="The app in dark appearance" loading="lazy">
       <img src="assets/site/light.webp" alt="The app in light appearance" loading="lazy">
@@ -245,7 +94,7 @@ dialog::backdrop { background: rgba(0,0,0,.94); }
 
 <section class="numbers black" id="performance">
   <div class="wrap">
-    <h2 class="reveal">Small on purpose.</h2>
+    <h2 class="reveal">What it costs to run</h2>
     <dl>
       <div class="reveal" style="--i:0"><dt>memory footprint when idle</dt><dd><span data-count="56">56</span> MB</dd></div>
       <div class="reveal" style="--i:1"><dt>CPU when idle</dt><dd>0%</dd></div>
@@ -256,23 +105,22 @@ dialog::backdrop { background: rgba(0,0,0,.94); }
   </div>
 </section>
 
-<section class="details">
+<section class="faq" id="faq">
   <div class="wrap">
-    <h2 class="reveal">A Mac app, through and through.</h2>
-    <dl>
-      <div class="reveal"><dt>Back and forward</dt><dd>Move between the tasks you opened, with buttons or &#8984;[ and &#8984;].</dd></div>
-      <div class="reveal"><dt>A path you can click</dt><dd>Project and sprint sit in the title bar.</dd></div>
-      <div class="reveal"><dt>Drag and drop</dt><dd>Drop a project folder on the sidebar. Drag tasks out as text.</dd></div>
-      <div class="reveal"><dt>Confirmations and undo</dt><dd>Deleting and bulk changes ask first. &#8984;Z reverses field edits.</dd></div>
-      <div class="reveal"><dt>A short welcome guide</dt><dd>Four steps on first launch, and you can skip them.</dd></div>
-      <div class="reveal"><dt>Stays on your machine</dt><dd>Every read and write goes through your local bd. Nothing is sent anywhere.</dd></div>
-    </dl>
+    <h2 class="reveal">Questions</h2>
+    <div class="list">
+      <details><summary>Does it send my tasks anywhere?</summary><p>No. The app makes no network connections of its own. It reads and writes through the bd tool on your Mac, and edits stay local until you run <code>bd dolt push</code> yourself.</p></details>
+      <details><summary>What do I need to run it?</summary><p>macOS 14 or later and the bd command line tool. The download is a universal build for Apple silicon and Intel.</p></details>
+      <details><summary>Why does macOS block it on first launch?</summary><p>The app is signed ad hoc and not notarized. Open it once, then allow it in System Settings, Privacy &amp; Security, Open Anyway. The Terminal installer avoids this step.</p></details>
+      <details><summary>Can I undo a change?</summary><p>Changes to task fields undo with &#8984;Z. New tasks, comments and deletions do not, so deleting asks first.</p></details>
+      <details><summary>Is it free?</summary><p>Yes. It is open source under the MIT License.</p></details>
+    </div>
   </div>
 </section>
 
 <section class="get mist" id="get">
   <div class="wrap">
-    <h2 class="reveal">Get Beads Tasks.</h2>
+    <h2 class="reveal">Download</h2>
     <p class="lead">Free and open source. macOS 14 or later, plus the bd command line tool.</p>
     <div class="actions"><a class="button" href="https://github.com/rzepeckim/beads-tasks/releases/latest">Download for Mac</a></div>
     <div class="command">
@@ -284,7 +132,10 @@ curl -fsSL https://raw.githubusercontent.com/rzepeckim/beads-tasks/main/scripts/
   </div>
 </section>
 
-<footer class="mist"><div class="wrap">MIT License. Beads Tasks is an independent project and is not affiliated with the Beads authors. Screenshots use invented demo data.</div></footer>
+<footer class="mist"><div class="wrap">
+  <span>MIT License. Beads Tasks is an independent project and is not affiliated with the Beads authors. Screenshots use invented demo data.</span>
+  <span class="links"><a href="guide.html">Documentation</a><a href="releases.html">Release notes</a><a href="https://github.com/rzepeckim/beads-tasks">Source</a><a href="https://github.com/rzepeckim/beads-tasks/issues">Report a problem</a><a href="https://github.com/rzepeckim/beads-tasks/blob/main/CONTRIBUTING.md">Contribute</a></span>
+</div></footer>
 
 <dialog aria-label="Screenshot">
   <button class="close" type="button" aria-label="Close" autofocus><svg viewBox="0 0 14 14"><path d="M1 1l12 12M13 1L1 13"/></svg></button>
@@ -299,7 +150,8 @@ const clamp = (value, low, high) => Math.min(Math.max(value, low), high);
 // Scroll driven pieces: the tilted hero, the zooming story and the light/dark wipe.
 const frame = document.querySelector(".frame");
 const lens = document.querySelector(".lens");
-const lensImage = lens.querySelector("img");
+const cam = lens.querySelector(".cam");
+const marks = [...cam.querySelectorAll(".mark")];
 const beats = [...document.querySelectorAll(".beat")];
 const captions = [...document.querySelectorAll(".captions p")];
 const story = document.querySelector(".story");
@@ -307,10 +159,7 @@ const appearance = document.querySelector(".appearance");
 const compare = document.querySelector(".compare");
 let beat = -1;
 const steps = [...document.querySelectorAll(".steps span")];
-const stops = [...document.querySelectorAll(".sections a")];
-const places = stops.map(stop => document.querySelector(stop.hash));
 const nav = document.querySelector("nav");
-let section = -1;
 
 // The camera over the screenshot follows the scroll position. The image is laid out at its
 // largest size and only ever scaled down, so it stays sharp while moving.
@@ -327,12 +176,14 @@ function measure() {
     const top = height <= H ? (H - height) / 2 : clamp(H / 2 - y * height, H - height, 0);
     return [left, top, width];
   });
-  lensImage.style.width = Math.max(...views.map(view => view[2])) + "px";
+  cam.style.width = Math.max(...views.map(view => view[2])) + "px";
   shown = null;
 }
 function draw() {
   const [left, top, width] = shown;
-  lensImage.style.transform = `translate3d(${left}px, ${top}px, 0) scale(${width / parseFloat(lensImage.style.width)})`;
+  const scale = width / parseFloat(cam.style.width);
+  cam.style.transform = `translate3d(${left}px, ${top}px, 0) scale(${scale})`;
+  cam.style.setProperty("--inv", (1 / scale).toFixed(3));
 }
 function glide(now) {
   const step = 1 - Math.exp(-Math.min(now - drawn, 64) / 110);
@@ -362,14 +213,10 @@ function scrolled() {
     beat = next;
     captions.forEach((caption, i) => caption.classList.toggle("on", i === beat));
     steps.forEach((step, i) => step.classList.toggle("on", i === beat));
+    marks.forEach((mark, i) => mark.classList.toggle("on", i === beat));
   }
   const last = document.documentElement.scrollHeight - innerHeight;
-  const here = scrollY >= last - 4 ? places.length - 1 : places.reduce((at, place, i) => place.getBoundingClientRect().top < innerHeight * .5 ? i : at, 0);
-  if (here !== section) {
-    section = here;
-    stops.forEach((stop, i) => stop.toggleAttribute("aria-current", i === here));
-    nav.style.setProperty("--read", here / (stops.length - 1));
-  }
+  nav.style.setProperty("--read", clamp(scrollY / last, 0, 1).toFixed(3));
   const span = appearance.getBoundingClientRect();
   compare.style.setProperty("--p", clamp((-span.top / (span.height - innerHeight) - .1) / .7, 0, 1).toFixed(3));
 }
@@ -411,6 +258,7 @@ function go(index) {
   rail.scrollTo({ left: cards[next].offsetLeft - cards[0].offsetLeft, behavior: still.matches ? "auto" : "smooth" });
 }
 function cycle() {
+  showMarks();
   clearTimeout(timer);
   gallery.classList.remove("playing");
   play.ariaLabel = running ? "Pause" : "Play";
@@ -429,6 +277,38 @@ rail.addEventListener("scroll", () => {
 play.addEventListener("click", () => { running = !running; cycle(); });
 new IntersectionObserver(([entry]) => { seen = entry.isIntersecting; cycle(); }, { threshold: .35 }).observe(rail);
 mark(0);
+
+// A card's mark follows its picture through cropping and zooming.
+const placed = [...document.querySelectorAll(".media[data-mark]")].map(media => {
+  const image = media.querySelector("img");
+  const mark = document.createElement("i");
+  mark.className = "mark";
+  mark.innerHTML = document.querySelector(".mark").innerHTML;
+  media.append(mark);
+  return () => {
+    const [x, y, w, h] = media.dataset.mark.split(" ").map(value => value / 100);
+    const W = media.clientWidth, H = media.clientHeight;
+    const iw = Number(image.getAttribute("width")), ih = Number(image.getAttribute("height"));
+    const style = getComputedStyle(image);
+    const [px, py] = style.objectPosition.split(" ").map(value => parseFloat(value) / 100);
+    const zoom = style.transform === "none" ? 1 : new DOMMatrix(style.transform).a;
+    const cover = Math.max(W / iw, H / ih);
+    const left = ((W - iw * cover) * px + x * iw * cover - px * W) * zoom + px * W;
+    const top = ((H - ih * cover) * py + y * ih * cover - py * H) * zoom + py * H;
+    const width = w * iw * cover * zoom, height = h * ih * cover * zoom;
+    // A part that is cropped away on this screen is not marked at all.
+    mark.hidden = left < 0 || top < 0 || left + width > W || top + height > H;
+    Object.assign(mark.style, { left: left + "px", top: top + "px", width: width + "px", height: height + "px" });
+  };
+});
+function place() {
+  placed.forEach(update => update());
+}
+function showMarks() {
+  cards.forEach((item, i) => item.querySelector(".media .mark")?.classList.toggle("on", seen && i === card));
+}
+addEventListener("resize", place);
+place();
 
 // Headings and figures arrive once; numbers count up as they do.
 const arrive = new IntersectionObserver(entries => {
