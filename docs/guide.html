@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Beads Tasks documentation</title>
+<meta name="description" content="Install and use Beads Tasks: filters, command palette, editing, sprints and keyboard shortcuts.">
+<meta name="theme-color" content="#0b0e14">
+<link rel="icon" href="assets/icon.png">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<nav><div class="wrap">
+  <a class="name" href="./" aria-label="Beads Tasks"><img src="assets/icon.png" width="26" height="26" alt=""><span>Beads Tasks</span></a>
+  <div class="tabs">
+    <a href="./">Overview</a>
+    <a href="guide.html" aria-current="page">Documentation</a>
+    <a href="releases.html">Release notes</a>
+  </div>
+  <a class="repo" href="https://github.com/rzepeckim/beads-tasks">GitHub</a>
+  <a class="button" href="https://github.com/rzepeckim/beads-tasks/releases/latest">Download</a>
+</div><i class="progress"></i></nav>
+
+<header class="page-head black"><div class="wrap"><h1>Documentation</h1><p class="lead">How to install Beads Tasks and work with it.</p></div></header>
+<main class="wrap doc"><div class="toc" aria-label="Contents"><a href="#install">Install</a><a href="#start">First run</a><a href="#window">The window</a><a href="#order">Order and time</a><a href="#filters">Search and filters</a><a href="#palette">Command palette</a><a href="#edit">Create and edit</a><a href="#sprints">Sprints</a><a href="#activity">Activity</a><a href="#settings">Settings</a><a href="#keys">Keyboard shortcuts</a><a href="#privacy">Privacy</a><a href="#help">Troubleshooting</a></div>
+<article class="text"><section id="install"><h2>Install</h2><p>You need macOS 14 or later and <code>bd</code>, the Beads command line tool.</p>
+<pre><code>brew install beads
+curl -fsSL https://raw.githubusercontent.com/rzepeckim/beads-tasks/main/scripts/install.sh | sh</code></pre>
+<p>The script downloads the latest release, checks its SHA-256 and copies the app to <code>/Applications</code>. You can also download the zip from <a href="https://github.com/rzepeckim/beads-tasks/releases/latest">Releases</a>. The app is not notarized, so after a browser download open it once, then allow it in System Settings, Privacy &amp; Security, Open Anyway.</p>
+<p>To update, quit the app and run the script again.</p></section><section id="start"><h2>First run</h2><p>Add a folder that contains <code>.beads</code> with <kbd>⌘O</kbd>, or drag it onto the sidebar. Every folder you add stays in the list with its sprints.</p>
+<p>A short tour then points at the real controls, one after another, and lets you try filters, the palette and the Activity window. You can end it at any step and open it again from the Help menu or the command palette.</p></section><section id="window"><h2>The window</h2><img src="assets/main.png" alt="Main window with callouts" loading="lazy"><p>Projects and sprints are on the left, the tasks in the middle and the selected task on the right. The title bar path switches project or sprint.</p>
+<p>The four tiles count queued, running, blocked and finished tasks. Click a tile, or a colour of the bar under them, to list only those; click it again to show everything.</p></section><section id="order"><h2>Order and time</h2><p>A task gets a set order when <code>blocks</code> dependencies link it to other unfinished tasks. The <em>Step</em> column shows its place, such as 2/3, and a lock means an earlier step is not done.</p>
+<p>A running task shows when it started and how long it has taken. Time is wall-clock, idle time included. The Dock badge counts running tasks.</p></section><section id="filters"><h2>Search and filters</h2><p>The search field (<kbd>⌘F</kbd>) narrows the current list. The filter bar above the list is always there: add a filter with <strong>Filter</strong>, <kbd>F</kbd> or <kbd>⇧⌘F</kbd>, then click any part of it to change the column, the condition or the values. Text columns accept regular expressions. Right-clicking a column header works too.</p><img src="assets/filter.png" alt="Filter bar with two filters" loading="lazy"></section><section id="palette"><h2>Command palette</h2><p><kbd>⌘K</kbd> opens the palette. Type a few letters of a task's ID or title to jump to it in any project, or the name of an action.</p>
+<ul><li>Actions of the selected task: status, priority, sprint, type, assignee, estimate, due date, defer, rename, copy formats, delete.</li>
+<li>Related tasks: what blocks it, what it blocks, parent and subtasks.</li>
+<li>Views: filters, sorting, columns, sidebar, details, history.</li>
+<li>Recent tasks and projects.</li></ul>
+<p><kbd>↑</kbd> <kbd>↓</kbd> move, <kbd>Return</kbd> runs, <kbd>Tab</kbd> lists the actions of a task and <kbd>Esc</kbd> closes.</p><img src="assets/palette.png" alt="Command palette" loading="lazy"></section><section id="edit"><h2>Create and edit</h2><p>Every field in the details panel edits in place. <kbd>C</kbd> or the + button creates a task, bug, feature, chore, epic, decision or sprint. Select several tasks to change them together.</p>
+<p><kbd>⌘Z</kbd> undoes changes to task fields. It does not cover comments, new tasks or deletions, so deleting and bulk changes ask first.</p><img src="assets/detail.png" alt="Task details with editable fields and a timeline" loading="lazy"></section><section id="sprints"><h2>Sprints</h2><p>A sprint is a <code>sprint-*</code> label, so it exists as long as at least one task carries it. Create one from the + button and move the selected tasks into it. The sidebar shows how far each sprint has come.</p></section><section id="activity"><h2>Activity</h2><p><kbd>⌘Y</kbd> lists recent changes in all projects, or only the ones made in the app. Double-click a row to open the task.</p></section><section id="settings"><h2>Settings</h2><p><kbd>⌘,</kbd> opens Settings.</p><table><tr><th>Setting</th><th>What it does</th></tr><tr><td>Appearance</td><td>Follows the system, or stays light or dark</td></tr><tr><td>Projects open in</td><td>Queue, all tasks or done</td></tr><tr><td>Progress bar above the list</td><td>Shows or hides the bar</td></tr><tr><td>Highlight tasks in progress</td><td>Marks running rows</td></tr><tr><td>Refresh automatically on changes</td><td>Reloads a project when its data changes</td></tr></table></section><section id="keys"><h2>Keyboard shortcuts</h2><table><tr><th>Keys</th><th>Action</th></tr><tr><td><kbd>⌘K</kbd></td><td>Command palette</td></tr><tr><td><kbd>⌘F</kbd></td><td>Search this list</td></tr><tr><td><kbd>F, ⇧⌘F</kbd></td><td>Add a filter</td></tr><tr><td><kbd>⌘O</kbd></td><td>Add a project</td></tr><tr><td><kbd>C, ⌘N</kbd></td><td>New task</td></tr><tr><td><kbd>S, P</kbd></td><td>Status, priority</td></tr><tr><td><kbd>Return, ⌘E</kbd></td><td>Rename</td></tr><tr><td><kbd>E, ⇧⌘E</kbd></td><td>Edit description</td></tr><tr><td><kbd>Delete</kbd></td><td>Delete</td></tr><tr><td><kbd>⇧⌘Return</kbd></td><td>Mark selection as done</td></tr><tr><td><kbd>⌘C</kbd></td><td>Copy ID and title</td></tr><tr><td><kbd>⇧⌘C</kbd></td><td>Copy IDs</td></tr><tr><td><kbd>⌘Z, ⇧⌘Z</kbd></td><td>Undo, redo</td></tr><tr><td><kbd>⌘R</kbd></td><td>Refresh</td></tr><tr><td><kbd>⌘[, ⌘]</kbd></td><td>Back, forward</td></tr><tr><td><kbd>⌃⌘S</kbd></td><td>Sidebar</td></tr><tr><td><kbd>⌥⌘I</kbd></td><td>Details panel</td></tr><tr><td><kbd>⌘Y</kbd></td><td>Activity</td></tr><tr><td><kbd>⌘,</kbd></td><td>Settings</td></tr></table></section><section id="privacy"><h2>Privacy</h2><p>Reads use <code>bd --readonly</code> and edits run <code>bd --sandbox</code>, so changes stay on your Mac until you run <code>bd dolt push</code>. The app makes no network connections of its own. The activity log is kept in <code>~/Library/Application Support/Beads Tasks</code>.</p></section><section id="help"><h2>Troubleshooting</h2><h3>The app cannot run bd</h3><p>Apps started from Finder get a short PATH. Beads Tasks looks for <code>bd</code> in <code>/opt/homebrew/bin</code>, <code>/usr/local/bin</code>, <code>~/.local/bin</code> and <code>~/go/bin</code>.</p>
+<h3>A project stays empty</h3><p>Check that <code>bd list</code> works in that folder, then press <kbd>⌘R</kbd>.</p>
+<h3>Something else</h3><p><a href="https://github.com/rzepeckim/beads-tasks/issues">Open an issue on GitHub</a>.</p></section></article></main>
+
+<footer class="mist"><div class="wrap">
+  <span>MIT License. Beads Tasks is an independent project and is not affiliated with the Beads authors. Screenshots use invented demo data.</span>
+  <span class="links"><a href="guide.html">Documentation</a><a href="releases.html">Release notes</a><a href="https://github.com/rzepeckim/beads-tasks">Source</a><a href="https://github.com/rzepeckim/beads-tasks/issues">Report a problem</a><a href="https://github.com/rzepeckim/beads-tasks/blob/main/CONTRIBUTING.md">Contribute</a></span>
+</div></footer>
+<script>
+const links = [...document.querySelectorAll(".toc a")];
+const spy = () => {
+  let here = 0;
+  links.forEach((link, i) => { if (document.querySelector(link.hash).getBoundingClientRect().top < 140) here = i; });
+  links.forEach((link, i) => link.toggleAttribute("aria-current", i === here));
+};
+addEventListener("scroll", spy, { passive: true });
+spy();
+</script>
+</body>
+</html>
