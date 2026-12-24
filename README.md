@@ -41,11 +41,17 @@ Every field edits in place, blockers are listed, and the timeline shows the time
 
 One click on a tile (queue, in progress, blocked, done) or on a colour of the progress bar shows those tasks. The bar also reaches the to-do and deferred ones, and a second click on the active tile shows everything.
 
-### Filter any column
+### Filter bar
 
-Right-click a column header to compare numbers, match text or use a regular expression. Click a value to filter by it. Active rules appear above the table.
+The bar above the list is always there. Add a filter with **Filter** or <kbd>F</kbd>, pick a column and values, and click any part of a filter to change it. Text columns also take regular expressions. Right-clicking a column header works too.
 
 <img src="docs/assets/filter.png" alt="Column filters">
+
+### Command palette
+
+<kbd>⌘K</kbd> jumps to a task of any project by ID or title and runs what you would otherwise look for in menus: status, priority, sprint, assignee, estimate, due date, copy formats, views and more. <kbd>Tab</kbd> on a task lists its actions.
+
+<img src="docs/assets/palette.png" alt="Command palette">
 
 ### Create tasks and sprints
 
@@ -67,11 +73,11 @@ The Activity window lists recent changes in all projects, or only the ones made 
 
 ### At home on the Mac
 
-| Light appearance | All tasks | Welcome guide |
-|:---:|:---:|:---:|
-| <img src="docs/assets/light.png" alt="Light appearance"> | <img src="docs/assets/sprint.png" alt="All tasks of a project"> | <img src="docs/assets/guide.png" alt="Welcome guide"> |
+| Light appearance | All tasks |
+|:---:|:---:|
+| <img src="docs/assets/light.png" alt="Light appearance"> | <img src="docs/assets/sprint.png" alt="All tasks of a project"> |
 
-Also: back and forward between tasks, a clickable project › sprint path, a numbered queue that follows dependencies, drag and drop, undo, native confirmations before destructive changes, a Dock badge and a column picker.
+Also: a guided tour of the window on first launch, back and forward between tasks, a clickable project › sprint path, a numbered queue that follows dependencies, drag and drop, undo, native confirmations before destructive changes, a Dock badge and a column picker.
 
 ## Install
 
@@ -92,7 +98,10 @@ Then add a project folder that contains `.beads` with ⌘O, or drag it onto the 
 
 | Keys | Action |
 |---|---|
-| ⌘O / ⌘N / ⌘R / ⌘F | Add project, new task, refresh, search |
+| ⌘K | Command palette |
+| ⌘O / ⌘N / ⌘R | Add project, new task, refresh |
+| ⌘F | Search this list |
+| F, ⇧⌘F | Add a filter |
 | ⌘[ / ⌘] | Back, forward |
 | ⌘Y | Activity window |
 | ⌘, | Settings |

@@ -1,177 +1,248 @@
-//! The short welcome tour shown on first launch.
+//! The welcome tour: bubbles that point at the real controls, one after
+//! another, and can try each feature on the spot.
 
 use super::{Controller, widgets};
+use crate::filter::{Column, Operator, Rule};
 use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadOnly, sel};
 use objc2_app_kit::*;
 use objc2_foundation::*;
 
 const SEEN_KEY: &str = "seenGuide";
+const WIDTH: f64 = 300.0;
 
-/// (symbol, title, text)
-const STEPS: [(&str, &str, &str); 4] = [
-    (
-        "folder.badge.plus",
-        "Add your projects",
-        "Press ⌘O or drag a folder that contains .beads onto the sidebar. \
-         Sprints appear under each project, and the path at the top takes you back.",
-    ),
-    (
-        "line.3.horizontal.decrease",
-        "See what matters",
-        "Click a tile or a colour of the bar above the list to show that state. \
-         Click a status, priority or sprint in the list to filter by it. \
-         Right-click a column header for text, number or regular expression filters.",
-    ),
-    (
-        "square.and.pencil",
-        "Edit in place",
-        "Change any field in the panel on the right, or right-click a task. \
-         Return renames, S sets status, P priority, C creates. ⌘Z undoes.",
-    ),
-    (
-        "clock.arrow.circlepath",
-        "Stay in control",
-        "⌘Y lists recent changes. Edits are written by bd on this Mac only, \
-         nothing is pushed, and risky actions always ask first.",
-    ),
+#[derive(Clone, Copy)]
+enum Spot {
+    Sidebar,
+    Tiles,
+    Filters,
+    List,
+    Details,
+    Search,
+    Path,
+}
+
+struct Step {
+    spot: Spot,
+    title: &'static str,
+    text: &'static str,
+    /// Label of the button that demonstrates the step.
+    demo: Option<&'static str>,
+}
+
+const STEPS: [Step; 7] = [
+    Step {
+        spot: Spot::Sidebar,
+        title: "Projects and sprints",
+        text: "Every folder with .beads is listed here with its sprints. \
+               Add one with ⌘O or drop it onto this list.",
+        demo: None,
+    },
+    Step {
+        spot: Spot::Tiles,
+        title: "State at a glance",
+        text: "The tiles count queued, running, blocked and finished tasks. \
+               Click a tile or a colour of the bar to list only those.",
+        demo: None,
+    },
+    Step {
+        spot: Spot::Filters,
+        title: "Filters stay in sight",
+        text: "Press F to add one. Click any part of a filter to change the field, \
+               the condition or the values.",
+        demo: Some("Show an example"),
+    },
+    Step {
+        spot: Spot::List,
+        title: "Work from the keyboard",
+        text: "S sets status, P priority, C creates and Return renames. \
+               Right-click for everything else. ⌘Z undoes.",
+        demo: None,
+    },
+    Step {
+        spot: Spot::Details,
+        title: "Details, editable in place",
+        text: "Description, dependencies, comments and a timeline of the selected \
+               task. ⌥⌘I hides this panel.",
+        demo: None,
+    },
+    Step {
+        spot: Spot::Search,
+        title: "Search here, ⌘K everywhere",
+        text: "This field narrows the list. ⌘K jumps to a task of any project \
+               and runs any command.",
+        demo: Some("Open ⌘K"),
+    },
+    Step {
+        spot: Spot::Path,
+        title: "Where you are",
+        text: "Click the path to switch project or sprint. ⌘[ goes back, and ⌘Y \
+               lists recent changes.",
+        demo: Some("Show activity"),
+    },
 ];
 
 impl Controller {
+    /// The tour points at tasks, so it waits for a project to be loaded.
     pub(super) fn show_guide_once(&self) {
-        if !NSUserDefaults::standardUserDefaults().boolForKey(&NSString::from_str(SEEN_KEY)) {
+        // Pictures for the docs ask for the tour themselves.
+        if cfg!(debug_assertions) && std::env::var_os("BEADS_SNAPSHOT").is_some() {
+            return;
+        }
+        let seen = NSUserDefaults::standardUserDefaults().boolForKey(&NSString::from_str(SEEN_KEY));
+        if !seen && self.ivars().state.borrow().snapshot().is_some() {
             self.show_guide();
         }
     }
 
     pub(super) fn show_guide(&self) {
-        if self.ivars().guide.borrow().is_some() {
-            return;
+        if self.ivars().guide.borrow().is_none() {
+            self.guide_page(0);
         }
-        let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(480.0, 380.0));
-        // SAFETY: kept alive in `Ivars` until the sheet is dismissed.
-        let sheet = unsafe {
-            NSWindow::initWithContentRect_styleMask_backing_defer(
-                NSWindow::alloc(self.mtm()),
-                frame,
-                NSWindowStyleMask::Titled,
-                NSBackingStoreType::Buffered,
-                false,
-            )
+    }
+
+    /// The control a step points at, and the part of it to point at.
+    fn guide_anchor(&self, spot: Spot) -> (Retained<NSView>, NSRect, NSRectEdge) {
+        let ui = self.ui();
+        let (view, edge): (Retained<NSView>, _) = match spot {
+            Spot::Sidebar => (
+                ui.outline.clone().into_super().into_super().into_super(),
+                NSRectEdge::MaxX,
+            ),
+            Spot::Tiles => (ui.tiles.clone().into_super(), NSRectEdge::MinY),
+            Spot::Filters => (ui.rules.clone().into_super(), NSRectEdge::MinY),
+            Spot::List => (ui.table.clone().into_super().into_super(), NSRectEdge::MinY),
+            Spot::Details => (ui.inspector.clone().into_super(), NSRectEdge::MinX),
+            Spot::Search => (
+                ui.search
+                    .searchField()
+                    .into_super()
+                    .into_super()
+                    .into_super(),
+                NSRectEdge::MinY,
+            ),
+            Spot::Path => (ui.path.clone().into_super().into_super(), NSRectEdge::MinY),
         };
-        unsafe { sheet.setReleasedWhenClosed(false) };
-        // Quit must keep working while the sheet is open.
-        sheet.setPreventsApplicationTerminationWhenModal(false);
-        *self.ivars().guide.borrow_mut() = Some(sheet.clone());
-        self.guide_page(0);
-        self.ui().window.beginSheet_completionHandler(&sheet, None);
+        let mut rect = view.bounds();
+        match spot {
+            Spot::Sidebar => rect.size.height = 90.0,
+            // The first row, not the middle of an empty list.
+            Spot::List => rect.size.height = 60.0,
+            Spot::Filters => rect.size.width = 70.0,
+            Spot::Details => rect.size.height = 200.0,
+            _ => {}
+        }
+        // Edges are meant as seen on screen; a flipped view counts downwards.
+        let edge = match edge {
+            NSRectEdge::MinY if view.isFlipped() => NSRectEdge::MaxY,
+            other => other,
+        };
+        (view, rect, edge)
+    }
+
+    /// Shows the panel a step is about.
+    fn guide_prepare(&self, spot: Spot) {
+        if matches!(spot, Spot::Details) {
+            let split = self
+                .ui()
+                .window
+                .contentViewController()
+                .and_then(|c| c.downcast::<NSSplitViewController>().ok());
+            if let Some(details) = split.and_then(|s| s.splitViewItems().iter().nth(2)) {
+                details.setCollapsed(false);
+            }
+        }
+        if matches!(spot, Spot::List | Spot::Details) && self.ui().table.selectedRow() < 0 {
+            let first = {
+                let state = self.ivars().state.borrow();
+                (0..state.rows.len()).find(|&row| state.issue_at(row).is_some())
+            };
+            if let Some(row) = first {
+                self.ui().table.selectRowIndexes_byExtendingSelection(
+                    &NSIndexSet::indexSetWithIndex(row),
+                    false,
+                );
+            }
+        }
+        self.ui().window.layoutIfNeeded();
     }
 
     pub(super) fn guide_page(&self, page: usize) {
-        let Some(sheet) = self.ivars().guide.borrow().clone() else {
-            return;
-        };
-        let Some(&(icon, title, text)) = STEPS.get(page) else {
+        self.guide_clear();
+        let Some(step) = STEPS.get(page) else {
             return self.close_guide();
         };
         self.ivars().page.set(page);
+        self.guide_prepare(step.spot);
         let mtm = self.mtm();
-        let content = NSView::initWithFrame(
-            NSView::alloc(mtm),
-            NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(480.0, 380.0)),
-        );
-
-        let symbol = NSImageView::new(mtm);
-        let configuration =
-            NSImageSymbolConfiguration::configurationWithPointSize_weight(54.0, unsafe {
-                NSFontWeightLight
-            });
-        symbol.setImage(
-            widgets::symbol(icon)
-                .and_then(|i| i.imageWithSymbolConfiguration(&configuration))
-                .as_deref(),
-        );
-        symbol.setContentTintColor(Some(&NSColor::controlAccentColor()));
 
         let count = widgets::label(
-            &format!("STEP {} OF {}", page + 1, STEPS.len()),
-            10.0,
-            &NSColor::tertiaryLabelColor(),
+            &format!("{} of {}", page + 1, STEPS.len()),
+            11.0,
+            &NSColor::secondaryLabelColor(),
             self,
         );
-        let heading = widgets::label(title, 24.0, &NSColor::labelColor(), self);
-        heading.setFont(Some(&NSFont::boldSystemFontOfSize(24.0)));
-        let body = widgets::paragraph(text, self);
-        body.setFont(Some(&NSFont::systemFontOfSize(14.0)));
-        body.setTextColor(Some(&NSColor::secondaryLabelColor()));
-        body.setAlignment(NSTextAlignment::Center);
+        let heading = widgets::label(step.title, 15.0, &NSColor::labelColor(), self);
+        heading.setFont(Some(&NSFont::boldSystemFontOfSize(15.0)));
+        let body = widgets::paragraph(step.text, self);
+        body.setFont(Some(&NSFont::systemFontOfSize(13.0)));
         body.setSelectable(false);
-        body.setPreferredMaxLayoutWidth(370.0);
-
-        let dots: String = (0..STEPS.len())
-            .map(|i| if i == page { "●" } else { "○" })
-            .collect::<Vec<_>>()
-            .join("  ");
-        let dots = widgets::label(&dots, 10.0, &NSColor::controlAccentColor(), self);
+        body.setPreferredMaxLayoutWidth(WIDTH - 32.0);
 
         let button = |title: &str, action| {
-            let button = unsafe {
+            // SAFETY: the controller implements every guide action.
+            unsafe {
                 NSButton::buttonWithTitle_target_action(
                     &NSString::from_str(title),
                     Some(self),
                     Some(action),
                     mtm,
                 )
-            };
-            button.setControlSize(NSControlSize::Large);
-            button
+            }
         };
         let last = page + 1 == STEPS.len();
-        let skip = button("Skip", sel!(guideSkip:));
-        skip.setBordered(false);
-        skip.setKeyEquivalent(ns_string!("\u{1b}"));
-        skip.setHidden(last);
+        let next = button(if last { "Done" } else { "Next" }, sel!(guideNext:));
+        next.setKeyEquivalent(ns_string!("\r"));
         let back = button("Back", sel!(guideBack:));
         back.setHidden(page == 0);
-        let next = button(
-            if last { "Get Started" } else { "Continue" },
-            sel!(guideNext:),
-        );
-        next.setKeyEquivalent(ns_string!("\r"));
+        let skip = button("End tour", sel!(guideSkip:));
+        skip.setBordered(false);
+        skip.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+        skip.setKeyEquivalent(ns_string!("\u{1b}"));
+        skip.setHidden(last);
+        let demo = button(step.demo.unwrap_or(""), sel!(guideTry:));
 
-        let views: [&NSView; 7] = [&symbol, &count, &heading, &body, &dots, &skip, &back];
-        for view in views.into_iter().chain([&***next]) {
+        let content = NSView::new(mtm);
+        let mut column: Vec<&NSView> = vec![&count, &heading, &body];
+        if step.demo.is_some() {
+            column.push(&demo);
+        }
+        let stack = NSStackView::stackViewWithViews(&NSArray::from_slice(&column), mtm);
+        stack.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
+        stack.setAlignment(NSLayoutAttribute::Leading);
+        stack.setSpacing(8.0);
+        let row: [&NSView; 3] = [&skip, &back, &next];
+        for view in row.into_iter().chain([&**stack]) {
             view.setTranslatesAutoresizingMaskIntoConstraints(false);
             content.addSubview(view);
         }
-        let center = content.centerXAnchor();
         widgets::pin(&[
-            symbol
+            content.widthAnchor().constraintEqualToConstant(WIDTH),
+            stack
                 .topAnchor()
-                .constraintEqualToAnchor_constant(&content.topAnchor(), 44.0),
-            symbol.centerXAnchor().constraintEqualToAnchor(&center),
-            symbol.heightAnchor().constraintEqualToConstant(72.0),
-            count
-                .topAnchor()
-                .constraintEqualToAnchor_constant(&symbol.bottomAnchor(), 24.0),
-            count.centerXAnchor().constraintEqualToAnchor(&center),
-            heading
-                .topAnchor()
-                .constraintEqualToAnchor_constant(&count.bottomAnchor(), 8.0),
-            heading.centerXAnchor().constraintEqualToAnchor(&center),
-            body.topAnchor()
-                .constraintEqualToAnchor_constant(&heading.bottomAnchor(), 12.0),
-            body.centerXAnchor().constraintEqualToAnchor(&center),
-            body.widthAnchor().constraintEqualToConstant(370.0),
-            dots.centerXAnchor().constraintEqualToAnchor(&center),
-            dots.bottomAnchor()
-                .constraintEqualToAnchor_constant(&next.topAnchor(), -22.0),
-            next.bottomAnchor()
-                .constraintEqualToAnchor_constant(&content.bottomAnchor(), -22.0),
+                .constraintEqualToAnchor_constant(&content.topAnchor(), 16.0),
+            stack
+                .leadingAnchor()
+                .constraintEqualToAnchor_constant(&content.leadingAnchor(), 16.0),
+            stack
+                .trailingAnchor()
+                .constraintEqualToAnchor_constant(&content.trailingAnchor(), -16.0),
+            next.topAnchor()
+                .constraintEqualToAnchor_constant(&stack.bottomAnchor(), 16.0),
             next.trailingAnchor()
-                .constraintEqualToAnchor_constant(&content.trailingAnchor(), -22.0),
-            next.widthAnchor()
-                .constraintGreaterThanOrEqualToConstant(120.0),
+                .constraintEqualToAnchor_constant(&content.trailingAnchor(), -16.0),
+            next.bottomAnchor()
+                .constraintEqualToAnchor_constant(&content.bottomAnchor(), -14.0),
             back.centerYAnchor()
                 .constraintEqualToAnchor(&next.centerYAnchor()),
             back.trailingAnchor()
@@ -179,18 +250,57 @@ impl Controller {
             skip.centerYAnchor()
                 .constraintEqualToAnchor(&next.centerYAnchor()),
             skip.leadingAnchor()
-                .constraintEqualToAnchor_constant(&content.leadingAnchor(), 22.0),
+                .constraintEqualToAnchor_constant(&content.leadingAnchor(), 16.0),
         ]);
-        sheet.setContentView(Some(&content));
-        sheet.setDefaultButtonCell(None);
+
+        let controller = NSViewController::new(mtm);
+        controller.setView(&content);
+        let popover = NSPopover::new(mtm);
+        popover.setContentViewController(Some(&controller));
+        popover.setContentSize(content.fittingSize());
+        // Stays while the feature it describes is being tried.
+        popover.setBehavior(NSPopoverBehavior::ApplicationDefined);
+        let (view, rect, edge) = self.guide_anchor(step.spot);
+        popover.showRelativeToRect_ofView_preferredEdge(rect, &view, edge);
+        *self.ivars().guide.borrow_mut() = Some(popover);
+    }
+
+    /// The demonstration of the current step.
+    pub(super) fn guide_try(&self) {
+        match STEPS.get(self.ivars().page.get()).map(|s| s.spot) {
+            Some(Spot::Filters) => {
+                self.add_rule(Rule::new(Column::Priority, Operator::Is, "0, 1"));
+            }
+            Some(Spot::Search) => self.show_palette(),
+            Some(Spot::Path) => self.show_activity(),
+            _ => {}
+        }
+    }
+
+    /// Removes the bubble and whatever its demonstration left in the list.
+    fn guide_clear(&self) {
+        let popover = self.ivars().guide.borrow_mut().take();
+        if let Some(popover) = popover {
+            popover.close();
+        }
+        let example = Rule::new(Column::Priority, Operator::Is, "0, 1");
+        let index = {
+            let state = self.ivars().state.borrow();
+            state.rules.iter().position(|r| *r == example)
+        };
+        if index.is_some() {
+            self.remove_rule(index);
+        }
     }
 
     pub(super) fn close_guide(&self) {
-        let sheet: Option<Retained<NSWindow>> = self.ivars().guide.borrow_mut().take();
-        if let Some(sheet) = sheet {
-            self.ui().window.endSheet(&sheet);
-            sheet.orderOut(None);
-        }
+        self.guide_clear();
         NSUserDefaults::standardUserDefaults().setBool_forKey(true, &NSString::from_str(SEEN_KEY));
+    }
+
+    #[cfg(debug_assertions)]
+    pub(super) fn guide_window(&self) -> Option<Retained<NSWindow>> {
+        let popover = self.ivars().guide.borrow().clone()?;
+        popover.contentViewController()?.view().window()
     }
 }
