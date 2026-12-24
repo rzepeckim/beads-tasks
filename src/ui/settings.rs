@@ -108,7 +108,7 @@ impl SettingsWindow {
         let appearance = popup(&["System", "Light", "Dark"], current.appearance);
         let titles: Vec<&str> = OPEN_WITH.iter().map(|f| f.title()).collect();
         let open_with = popup(&titles, current.open_with);
-        let overview = checkbox("Summary above the list", current.overview);
+        let overview = checkbox("Progress bar above the list", current.overview);
         let highlight = checkbox("Highlight tasks in progress", current.highlight);
         let auto_refresh = checkbox("Refresh automatically on changes", current.auto_refresh);
 

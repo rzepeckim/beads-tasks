@@ -24,7 +24,7 @@ use crate::filter::{self, Rule};
 use crate::journal::{self, Entry};
 use crate::model::{Filter, Issue, Row, Snapshot, Sprint, SprintState};
 use crate::nav::{Place, Trail};
-use crate::{bd, model, time};
+use crate::{bd, time};
 use dispatch2::DispatchQueue;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject, Sel};
@@ -162,8 +162,7 @@ struct Ui {
     outline: Retained<NSOutlineView>,
     notice: Retained<NSTextField>,
     bar: Retained<header::Bar>,
-    chips: Retained<NSStackView>,
-    filters: Retained<NSSegmentedControl>,
+    tiles: Retained<NSStackView>,
     table: Retained<NSTableView>,
     empty: Retained<NSTextField>,
     inspector: Retained<NSScrollView>,
@@ -579,12 +578,6 @@ define_class!(
         #[unsafe(method(writeSnapshot:))]
         fn write_snapshot(&self, _: &NSTimer) {
             snapshot::write(self);
-        }
-
-        #[unsafe(method(filterChanged:))]
-        fn filter_changed(&self, _: Option<&AnyObject>) {
-            self.ivars().filter.set(self.ui().filters.selectedSegment().max(0) as usize);
-            self.show_issues();
         }
 
         #[unsafe(method(searchChanged:))]
@@ -1113,7 +1106,7 @@ impl Controller {
             .outline
             .registerForDraggedTypes(&NSArray::from_slice(&[unsafe { NSPasteboardTypeFileURL }]));
         self.target(&sidebar.add_button, sel!(addProject:));
-        self.target(&list.filters, sel!(filterChanged:));
+        self.target(&list.bar, sel!(run:));
 
         let menu = NSMenu::new(mtm);
         for (title, action) in [
@@ -1207,8 +1200,7 @@ impl Controller {
             outline: sidebar.outline,
             notice: list.notice,
             bar: list.bar,
-            chips: list.chips,
-            filters: list.filters,
+            tiles: list.tiles,
             table: list.table,
             empty: list.empty,
             inspector: detail.scroll,
@@ -1719,7 +1711,6 @@ impl Controller {
     fn set_filter(&self, filter: Filter) {
         let index = Filter::ALL.iter().position(|&f| f == filter).unwrap_or(0);
         self.ivars().filter.set(index);
-        self.ui().filters.setSelectedSegment(index as isize);
     }
 
     fn filter(&self) -> Filter {
@@ -1768,9 +1759,7 @@ impl Controller {
             }
 
             let counts = Filter::ALL.map(|f| snapshot.map_or(0, |s| s.count(f, sprint)));
-            let figures = snapshot
-                .filter(|_| settings.overview)
-                .map(|s| s.figures(sprint, now));
+            let figures = snapshot.map(|s| s.figures(sprint, now));
             let notice = current
                 .filter(|p| p.snapshot.is_some())
                 .and_then(|p| p.error.as_ref())
@@ -1802,16 +1791,11 @@ impl Controller {
         ui.notice
             .setStringValue(&NSString::from_str(notice.as_deref().unwrap_or("")));
         ui.notice.setHidden(notice.is_none());
-        ui.chips.setHidden(figures.is_none());
-        ui.bar.setHidden(figures.is_none());
+        ui.tiles.setHidden(figures.is_none());
+        // The tiles are the filter control and stay; the bar is optional.
+        ui.bar.setHidden(figures.is_none() || !settings.overview);
         if let Some(figures) = figures {
-            header::show(&ui.bar, &ui.chips, &figures, self);
-        }
-        for (i, (f, count)) in model::Filter::ALL.iter().zip(counts).enumerate() {
-            ui.filters.setLabel_forSegment(
-                &NSString::from_str(&format!("{} {count}", f.title())),
-                i as isize,
-            );
+            header::show(&ui.bar, &ui.tiles, &figures, &counts, filter, self);
         }
         self.show_crumbs();
         self.show_rules();

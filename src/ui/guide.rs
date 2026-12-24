@@ -19,7 +19,8 @@ const STEPS: [(&str, &str, &str); 4] = [
     (
         "line.3.horizontal.decrease",
         "See what matters",
-        "Click a status, priority or sprint in the list to filter by it. \
+        "Click a tile or a colour of the bar above the list to show that state. \
+         Click a status, priority or sprint in the list to filter by it. \
          Right-click a column header for text, number or regular expression filters.",
     ),
     (

@@ -37,6 +37,10 @@ Every field edits in place, blockers are listed, and the timeline shows the time
 
 <img src="docs/assets/detail.png" alt="Task inspector">
 
+### Filter by state
+
+One click on a tile (queue, in progress, to do, blocked, deferred, done) or on a colour of the progress bar shows those tasks.
+
 ### Filter any column
 
 Right-click a column header to compare numbers, match text or use a regular expression. Click a value to filter by it. Active rules appear above the table.
