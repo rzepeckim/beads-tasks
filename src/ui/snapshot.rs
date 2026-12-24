@@ -6,7 +6,9 @@
 //! - `BEADS_SNAPSHOT_SELECT=id` selects a task.
 //! - `BEADS_SNAPSHOT_SHOW=a,b` with `multi`, `settings`, `activity`, `guide`,
 //!   `task`, `sprint`, `more`, `filter`, `sprintview`, `inspector` (the details
-//!   panel is closed otherwise).
+//!   panel is closed otherwise), `palette`. The palette and sheets are written
+//!   next to the window.
+//! - `BEADS_SNAPSHOT_QUERY=text` types into the palette.
 //! - `BEADS_APPEARANCE=light|dark` overrides the system appearance.
 
 use super::Controller;
@@ -70,6 +72,12 @@ pub fn write(controller: &Controller) {
     if let Some(sheet) = main.attachedSheet() {
         render(&sheet, &path.replace(".png", ".sheet.png"));
     }
+    if has("palette") {
+        render(
+            controller.palette().window(),
+            &path.replace(".png", ".sheet.png"),
+        );
+    }
     NSApplication::sharedApplication(controller.mtm()).terminate(None);
 }
 
@@ -114,6 +122,12 @@ fn stage(controller: &Controller, has: &dyn Fn(&str) -> bool) {
         for next in 1..3 {
             let row = NSIndexSet::indexSetWithIndex(table.selectedRow() as usize + next);
             table.selectRowIndexes_byExtendingSelection(&row, true);
+        }
+    }
+    if has("palette") {
+        controller.show_palette();
+        if let Ok(query) = std::env::var("BEADS_SNAPSHOT_QUERY") {
+            controller.palette().type_text(&query);
         }
     }
     if has("settings") {

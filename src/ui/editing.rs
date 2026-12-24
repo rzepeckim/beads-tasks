@@ -341,6 +341,9 @@ impl Controller {
                 }
             }
             "due" | "defer" => self.set_date(ids, key, value),
+            "assignee" => self.change_each(ids, "Change Assignee", |_| {
+                Change::Assignee(value.to_string())
+            }),
             "edit" => {
                 if let (Some(text), [id]) = (Text::from_flag(value), ids) {
                     self.start_editing(id, text);

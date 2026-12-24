@@ -169,15 +169,30 @@ pub fn list(mtm: MainThreadMarker) -> List {
 
     let rules = NSStackView::stackViewWithViews(&NSArray::new(), mtm);
     rules.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-    rules.setSpacing(8.0);
-    rules.setClippingResistancePriority_forOrientation(
-        250.0,
-        NSLayoutConstraintOrientation::Horizontal,
-    );
-    rules.setHidden(true);
+    rules.setSpacing(6.0);
+    rules.setTranslatesAutoresizingMaskIntoConstraints(false);
+    // Many filters scroll sideways instead of widening the window.
+    let filters = NSScrollView::initWithFrame(NSScrollView::alloc(mtm), rect(600.0, 28.0));
+    filters.setDrawsBackground(false);
+    filters.setVerticalScrollElasticity(NSScrollElasticity::None);
+    filters.setDocumentView(Some(&rules));
+    let clip = filters.contentView();
+    pin(&[
+        filters.heightAnchor().constraintEqualToConstant(28.0),
+        rules.topAnchor().constraintEqualToAnchor(&clip.topAnchor()),
+        rules
+            .leadingAnchor()
+            .constraintEqualToAnchor(&clip.leadingAnchor()),
+        rules
+            .heightAnchor()
+            .constraintEqualToAnchor(&clip.heightAnchor()),
+        rules
+            .widthAnchor()
+            .constraintGreaterThanOrEqualToAnchor(&clip.widthAnchor()),
+    ]);
 
     // A stack view closes the gap when the overview is hidden.
-    let parts: [&NSView; 4] = [&notice, &tiles, &bar, &rules];
+    let parts: [&NSView; 4] = [&notice, &tiles, &bar, &filters];
     let header = NSStackView::stackViewWithViews(&NSArray::from_slice(&parts), mtm);
     header.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
     header.setAlignment(NSLayoutAttribute::Leading);
@@ -212,9 +227,9 @@ pub fn list(mtm: MainThreadMarker) -> List {
         tiles
             .widthAnchor()
             .constraintLessThanOrEqualToAnchor(&header.widthAnchor()),
-        rules
+        filters
             .widthAnchor()
-            .constraintLessThanOrEqualToAnchor(&header.widthAnchor()),
+            .constraintEqualToAnchor(&header.widthAnchor()),
         bar.widthAnchor()
             .constraintEqualToAnchor(&header.widthAnchor()),
         scroll
@@ -445,6 +460,9 @@ pub fn main_menu(mtm: MainThreadMarker) -> Retained<NSMenu> {
     item(&task, "Delete…", sel!(deleteTasks:), "\u{8}", mtm);
 
     let view = submenu(&bar, "View", mtm);
+    item(&view, "Command Palette…", sel!(showPalette:), "k", mtm);
+    item(&view, "Add Filter", sel!(addFilter:), "F", mtm);
+    view.addItem(&NSMenuItem::separatorItem(mtm));
     item(&view, "Back", sel!(goBack:), "[", mtm);
     item(&view, "Forward", sel!(goForward:), "]", mtm);
     view.addItem(&NSMenuItem::separatorItem(mtm));

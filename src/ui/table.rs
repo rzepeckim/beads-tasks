@@ -45,6 +45,7 @@ fn shortcut(key: &str) -> Option<Sel> {
         "c" => Some(sel!(newTask:)),
         "s" => Some(sel!(chooseStatus:)),
         "p" => Some(sel!(choosePriority:)),
+        "f" => Some(sel!(addFilter:)),
         "\u{7f}" => Some(sel!(deleteTasks:)),
         _ => None,
     }

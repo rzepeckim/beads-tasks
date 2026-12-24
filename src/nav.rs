@@ -42,6 +42,17 @@ impl Trail {
         self.current.clone()
     }
 
+    /// The places looked at, newest first, each once.
+    pub fn recent(&self, limit: usize) -> Vec<&Place> {
+        let mut list: Vec<&Place> = Vec::new();
+        for place in self.current.iter().chain(self.back.iter().rev()) {
+            if list.len() < limit && !list.contains(&place) {
+                list.push(place);
+            }
+        }
+        list
+    }
+
     pub fn can_go_back(&self) -> bool {
         !self.back.is_empty()
     }
@@ -75,5 +86,6 @@ mod tests {
         trail.visit(place("d"));
         assert!(!trail.can_go_forward());
         assert_eq!(trail.back(), Some(place("b")));
+        assert_eq!(trail.recent(5), [&place("b"), &place("a")]);
     }
 }
