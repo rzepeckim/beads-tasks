@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beads Tasks: a native Mac app for Beads projects</title>
+<meta name="description" content="See every Beads (bd) project, sprint and task in a fast native Mac app. AppKit and Rust, no web view.">
+<meta property="og:title" content="Beads Tasks">
+<meta property="og:description" content="Your Beads projects, natively on the Mac.">
+<meta property="og:image" content="https://rzepeckim.github.io/beads-tasks/assets/main.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/icon.png">
+<style>
+:root { --text: #1d1d1f; --soft: #6e6e73; --bg: #fff; --tint: #f5f5f7; --link: #0066cc; --dark: #000; }
+* { box-sizing: border-box; margin: 0; }
+html { scroll-behavior: smooth; }
+body { font: 17px/1.47 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+  color: var(--text); background: var(--bg); -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+img { max-width: 100%; display: block; }
+nav { position: sticky; top: 0; z-index: 9; backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px); background: rgba(255,255,255,.72);
+  border-bottom: 1px solid rgba(0,0,0,.08); font-size: 13px; }
+nav div { max-width: 1024px; margin: auto; display: flex; align-items: center; gap: 24px; padding: 11px 20px; }
+nav strong { font-size: 19px; margin-right: auto; font-weight: 600; }
+nav a { color: var(--text); opacity: .8; }
+.button { display: inline-block; background: #0071e3; color: #fff !important; opacity: 1 !important;
+  border-radius: 980px; padding: 12px 22px; font-size: 17px; }
+.button:hover { background: #0077ed; text-decoration: none; }
+nav .button { font-size: 12px; padding: 4px 11px; }
+section { padding: 110px 20px; text-align: center; }
+h1 { font-size: clamp(48px, 9vw, 96px); line-height: 1.04; letter-spacing: -.02em; font-weight: 700; }
+h2 { font-size: clamp(34px, 5.5vw, 56px); line-height: 1.07; letter-spacing: -.01em; font-weight: 700; }
+h3 { font-size: 21px; margin-bottom: 6px; }
+.lead { font-size: clamp(19px, 2.4vw, 26px); color: var(--soft); max-width: 700px; margin: 18px auto 0; font-weight: 500; }
+.actions { display: flex; gap: 26px; justify-content: center; align-items: center; margin-top: 30px; flex-wrap: wrap; }
+.shot { max-width: 1120px; margin: 60px auto 0; }
+.shot img { border-radius: 14px; box-shadow: 0 30px 80px rgba(0,0,0,.28); }
+.hero { padding-top: 90px; }
+.hero .icon { width: 108px; margin: 0 auto 18px; }
+.zoom { transform: scale(var(--zoom, 1)); transform-origin: top center; will-change: transform; }
+.dark { background: var(--dark); color: #f5f5f7; }
+.dark .lead { color: #a1a1a6; }
+.tint { background: var(--tint); }
+.gradient { background: linear-gradient(90deg, #2fbf71, #3e8bff 55%, #ff9f0a); -webkit-background-clip: text;
+  background-clip: text; color: transparent; }
+.stats, .grid { display: grid; gap: 20px; max-width: 1024px; margin: 60px auto 0; }
+.stats { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.stats b { display: block; font-size: 64px; letter-spacing: -.02em; }
+.stats span { color: #a1a1a6; }
+.fine { font-size: 12px; color: #86868b; margin-top: 46px; }
+.grid { grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); text-align: left; }
+.tile { background: var(--bg); border-radius: 22px; padding: 30px; color: var(--soft);
+  transition: transform .35s cubic-bezier(.2,.8,.2,1), box-shadow .35s; }
+.tile:hover { transform: translateY(-6px); box-shadow: 0 18px 40px rgba(0,0,0,.10); }
+.tile h3 { color: var(--text); }
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 24px; max-width: 1120px; margin: 60px auto 0; }
+.pair img { border-radius: 12px; }
+.pair p { color: var(--soft); margin-top: 14px; }
+pre { background: #1d1d1f; color: #f5f5f7; border-radius: 14px; padding: 20px; max-width: 760px;
+  margin: 34px auto 0; text-align: left; overflow-x: auto; font: 14px/1.7 "SF Mono", ui-monospace, Menlo, monospace; }
+footer { font-size: 12px; color: var(--soft); background: var(--tint); padding: 30px 20px; text-align: center; }
+.reveal { opacity: 0; transform: translateY(48px);
+  transition: opacity .9s ease, transform .9s cubic-bezier(.2,.8,.2,1); }
+.reveal.in { opacity: 1; transform: none; }
+@media (max-width: 640px) { nav a:not(.button) { display: none; } section { padding: 70px 16px; } }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .reveal { opacity: 1; transform: none; transition: none; }
+  .zoom { transform: none; }
+}
+</style>
+<noscript><style>.reveal { opacity: 1; transform: none; }</style></noscript>
+</head>
+<body>
+<nav><div>
+  <strong>Beads Tasks</strong>
+  <a href="#features">Features</a>
+  <a href="#performance">Performance</a>
+  <a href="#install">Install</a>
+  <a href="https://github.com/rzepeckim/beads-tasks">GitHub</a>
+  <a class="button" href="https://github.com/rzepeckim/beads-tasks/releases/latest">Download</a>
+</div></nav>
+
+<section class="hero">
+  <img class="icon" src="assets/icon.png" alt="">
+  <h1>Every task.<br><span class="gradient">Natively.</span></h1>
+  <p class="lead">Beads Tasks shows your <a href="https://github.com/gastownhall/beads">Beads</a> projects, sprints and queue in a real Mac app. No web view, no account, no server.</p>
+  <div class="actions">
+    <a class="button" href="https://github.com/rzepeckim/beads-tasks/releases/latest">Download for Mac</a>
+    <a href="https://github.com/rzepeckim/beads-tasks">View the source &rsaquo;</a>
+  </div>
+  <div class="shot zoom"><img src="assets/main.png" alt="Main window: sidebar with projects and sprints, progress bar and the task queue, with callouts"></div>
+</section>
+
+<section class="dark" id="performance">
+  <h2 class="reveal">Light on your Mac.</h2>
+  <p class="lead reveal">Written in Rust on AppKit. It sits quietly until your tasks change.</p>
+  <div class="stats">
+    <div class="reveal"><b class="gradient">54 MB</b><span>memory footprint when idle</span></div>
+    <div class="reveal"><b class="gradient">0%</b><span>CPU when idle</span></div>
+    <div class="reveal"><b class="gradient">1.2 MB</b><span>app size on Apple silicon</span></div>
+    <div class="reveal"><b class="gradient">0</b><span>web views or browser engines</span></div>
+  </div>
+  <p class="fine">Measured with footprint(1) and ps(1) on an Apple silicon Mac, about 50 seconds after launch, with three demo projects (32 tasks). The short-lived bd processes that read the data are not included.</p>
+</section>
+
+<section id="features">
+  <h2 class="reveal">The whole task, at a glance.</h2>
+  <p class="lead reveal">Fields edit in place. Blockers are one click away. The timeline shows how long each step took, newest first.</p>
+  <div class="shot reveal"><img src="assets/detail.png" alt="Task inspector with editable fields, blocked tasks and activity timeline" loading="lazy"></div>
+</section>
+
+<section class="dark">
+  <h2 class="reveal">Filter any column.</h2>
+  <p class="lead reveal">Right-click a header to compare numbers, match text or use a regular expression. Click a value to filter by it.</p>
+  <div class="shot reveal"><img src="assets/filter.png" alt="Two active filters above the task table" loading="lazy"></div>
+</section>
+
+<section>
+  <h2 class="reveal">New work in seconds.</h2>
+  <p class="lead reveal">The fields you need first, the rest one click away. Create a sprint while you create the task.</p>
+  <div class="pair">
+    <div class="reveal"><img src="assets/compose.png" alt="New task sheet" loading="lazy"><p>Title, description, type, priority, sprint, assignee and labels.</p></div>
+    <div class="reveal"><img src="assets/new-sprint.png" alt="New sprint sheet" loading="lazy"><p>Name a sprint and move the selected tasks into it.</p></div>
+  </div>
+</section>
+
+<section class="dark">
+  <h2 class="reveal">Know what changed.</h2>
+  <p class="lead reveal">One window lists recent changes across projects, or only the ones you made. Double-click to jump to the task.</p>
+  <div class="shot reveal"><img src="assets/activity.png" alt="Activity window" loading="lazy"></div>
+</section>
+
+<section class="tint">
+  <h2 class="reveal">Feels like the Mac, because it is.</h2>
+  <div class="grid">
+    <div class="tile reveal"><h3>Back and forward.</h3>Move between the tasks you opened, with buttons or &#8984;[ and &#8984;].</div>
+    <div class="tile reveal"><h3>A path you can click.</h3>Project and sprint sit in the title bar. Click the project to return.</div>
+    <div class="tile reveal"><h3>A queue in order.</h3>Tasks linked by dependencies are numbered step by step.</div>
+    <div class="tile reveal"><h3>Many at once.</h3>Shift and Command select; change status, priority or sprint together.</div>
+    <div class="tile reveal"><h3>Drag and drop.</h3>Drop a project folder on the sidebar. Drag tasks out as text.</div>
+    <div class="tile reveal"><h3>Asks before it breaks things.</h3>Deleting, closing and bulk changes are confirmed with native dialogs.</div>
+    <div class="tile reveal"><h3>Undo.</h3>&#8984;Z reverses changes to task fields.</div>
+    <div class="tile reveal"><h3>Light and dark.</h3>Follows the system, or your choice in Settings.</div>
+    <div class="tile reveal"><h3>Stays on your machine.</h3>Every read and write goes through your local bd. Nothing is sent anywhere.</div>
+  </div>
+  <div class="pair">
+    <div class="reveal"><img src="assets/light.png" alt="Light appearance" loading="lazy"><p>Light appearance.</p></div>
+    <div class="reveal"><img src="assets/guide.png" alt="Welcome guide" loading="lazy"><p>A four-step welcome guide you can skip.</p></div>
+  </div>
+</section>
+
+<section id="install">
+  <h2 class="reveal">Get it.</h2>
+  <p class="lead reveal">macOS 14 or later, plus the bd command line tool.</p>
+  <pre class="reveal">brew install beads
+curl -fsSL https://raw.githubusercontent.com/rzepeckim/beads-tasks/main/scripts/install.sh | sh</pre>
+  <p class="lead reveal">Or <a href="https://github.com/rzepeckim/beads-tasks/releases/latest">download the zip</a>. The app is not notarized, so after a browser download macOS asks you to confirm it once in System Settings, Privacy &amp; Security, Open Anyway.</p>
+</section>
+
+<footer>MIT License. Beads Tasks is an independent project and is not affiliated with the Beads authors. Screenshots use invented demo data.</footer>
+
+<script>
+const seen = new IntersectionObserver(entries => {
+  for (const entry of entries) {
+    if (entry.isIntersecting) { entry.target.classList.add("in"); seen.unobserve(entry.target); }
+  }
+}, { threshold: .12 });
+document.querySelectorAll(".reveal").forEach(element => seen.observe(element));
+
+const hero = document.querySelector(".zoom");
+const grow = () => hero.style.setProperty("--zoom", (.9 + Math.min(scrollY / 500, 1) * .1).toFixed(3));
+addEventListener("scroll", grow, { passive: true });
+grow();
+</script>
+</body>
+</html>
