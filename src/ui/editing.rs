@@ -3,6 +3,7 @@
 
 use super::{Controller, choices, dialogs};
 use crate::edit::{Change, Text};
+use crate::journal::Entry;
 use crate::model::{Comment, Issue};
 use crate::{bd, time};
 use dispatch2::{DispatchQueue, DispatchRetained};
@@ -11,7 +12,24 @@ use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadOnly, sel};
 use objc2_app_kit::*;
 use objc2_foundation::{NSNumber, NSPoint, NSString, NSUndoManager, ns_string};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+
+/// Log lines for changes to tasks of one project: (id, title, what).
+fn journal_entries(project: &Path, changes: Vec<(String, String, String)>) -> Vec<Entry> {
+    let at = time::now();
+    let project = super::folder_name(project);
+    changes
+        .into_iter()
+        .map(|(id, title, what)| Entry {
+            at,
+            project: project.clone(),
+            id,
+            title,
+            what,
+            manual: true,
+        })
+        .collect()
+}
 
 /// One undoable step.
 pub struct Step {
@@ -43,7 +61,7 @@ impl Controller {
             .get_or_init(|| DispatchQueue::new("local.beads-viewer.write", None))
     }
 
-    fn current_project(&self) -> Option<PathBuf> {
+    pub(super) fn current_project(&self) -> Option<PathBuf> {
         let state = self.ivars().state.borrow();
         state.projects.get(state.project).map(|p| p.path.clone())
     }
@@ -106,6 +124,7 @@ impl Controller {
         let now = time::now();
         let mut commands = Vec::new();
         let mut inverse = Vec::new();
+        let mut log = Vec::new();
         {
             let mut state = self.ivars().state.borrow_mut();
             let Some(snapshot) = state
@@ -124,6 +143,7 @@ impl Controller {
                     continue;
                 }
                 commands.extend(change.commands(issue));
+                log.push((id.clone(), issue.title.clone(), change.describe(issue)));
                 inverse.push((id.clone(), change.inverse(issue)));
                 snapshot.edit(&id, |issue| change.apply(issue, now));
             }
@@ -137,7 +157,8 @@ impl Controller {
             name,
         });
         self.redraw_soon();
-        self.write(project, commands, |_, _| {});
+        let entries = journal_entries(&project, log);
+        self.write(project, commands, |c, _| c.record(entries));
     }
 
     fn remember(&self, step: Step) {
@@ -164,7 +185,12 @@ impl Controller {
     }
 
     /// Builds one change per task from its present values.
-    fn change_each(&self, ids: &[String], name: &str, change: impl Fn(&Issue) -> Change) {
+    pub(super) fn change_each(
+        &self,
+        ids: &[String],
+        name: &str,
+        change: impl Fn(&Issue) -> Change,
+    ) {
         let Some(project) = self.current_project() else {
             return;
         };
@@ -178,6 +204,12 @@ impl Controller {
                 .map(|issue| (issue.id.clone(), change(issue)))
                 .collect()
         };
+        if edits.len() > 1 && name != "Change Status" {
+            let title = format!("{name} of {} tasks?", edits.len());
+            if !dialogs::confirm_bulk(&title, self) {
+                return self.redraw_soon();
+            }
+        }
         self.edit(project, edits, name.to_string());
     }
 
@@ -231,6 +263,12 @@ impl Controller {
 
     fn set_status(&self, ids: &[String], status: &str) {
         let mut reason = String::new();
+        if status != "closed" && ids.len() > 1 {
+            let title = format!("Change status of {} tasks?", ids.len());
+            if !dialogs::confirm_bulk(&title, self) {
+                return self.redraw_soon();
+            }
+        }
         if status == "closed" {
             match dialogs::close_reason(ids.len(), &self.holders(ids), self) {
                 Some(text) => reason = text,
@@ -240,6 +278,14 @@ impl Controller {
         self.change_each(ids, "Change Status", |_| {
             Change::Status(status.to_string(), reason.clone())
         });
+    }
+
+    fn title_of(&self, id: &str) -> String {
+        let state = self.ivars().state.borrow();
+        state
+            .snapshot()
+            .and_then(|s| s.get(id))
+            .map_or_else(String::new, |i| i.title.clone())
     }
 
     /// Who is working on the tasks, for the question before closing them.
@@ -389,7 +435,10 @@ impl Controller {
         let command = ["comments", "add", &id, "--", &text]
             .map(String::from)
             .to_vec();
-        self.write(project, vec![command], |_, _| {});
+        let title = self.title_of(&id);
+        let what = format!("Comment: {}", text.lines().next().unwrap_or(""));
+        let entries = journal_entries(&project, vec![(id.clone(), title, what)]);
+        self.write(project, vec![command], |c, _| c.record(entries));
     }
 
     fn delete(&self, ids: &[String]) {
@@ -407,32 +456,28 @@ impl Controller {
         if !dialogs::confirm(&question, detail, "Delete", self) {
             return;
         }
+        let log = ids
+            .iter()
+            .map(|id| (id.clone(), self.title_of(id), "Deleted".to_string()))
+            .collect();
+        let entries = journal_entries(&project, log);
         let mut command = vec!["delete".to_string()];
         command.extend(ids.iter().cloned());
         command.push("--force".into());
         self.write(project, vec![command], |c, _| {
+            c.record(entries);
             let mut state = c.ivars().state.borrow_mut();
             state.selected = None;
             state.picked.clear();
         });
     }
 
-    pub(super) fn new_task(&self) {
-        let Some(project) = self.current_project() else {
-            return;
-        };
-        let (sprints, sprint) = {
-            let state = self.ivars().state.borrow();
-            let Some(snapshot) = state.snapshot() else {
-                return;
-            };
-            let sprints: Vec<String> = snapshot.sprints().into_iter().map(|s| s.label).collect();
-            (sprints, state.sprint.clone())
-        };
-        let Some(command) = dialogs::new_task(&sprints, sprint.as_deref(), self) else {
-            return;
-        };
-        self.write(project, vec![command], |c, id| {
+    pub(super) fn create(&self, project: PathBuf, command: Vec<String>, title: String) {
+        let mut entries = journal_entries(&project, vec![(String::new(), title, "Created".into())]);
+        self.write(project, vec![command], move |c, id| {
+            let id = id.trim().to_string();
+            entries[0].id = id.clone();
+            c.record(entries);
             // Selected once the reload brings it in.
             c.ivars().state.borrow_mut().reveal = Some(id);
         });

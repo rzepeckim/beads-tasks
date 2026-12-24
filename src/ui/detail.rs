@@ -425,18 +425,38 @@ fn history(content: &Content, into: &NSStackView, fields: &mut Fields, c: &Contr
         widgets::add_wide(into, &totals);
     }
 
+    // The comment box sits above the list, next to the newest entry.
+    let comment = field(&content.comment, "Leave a comment…", "comment", c);
+    let send = widgets::button("", Some("arrow.up.circle.fill"), "comment", c);
+    send.setBordered(false);
+    send.setToolTip(Some(ns_string!("Send comment (↩)")));
+    widgets::add_wide(into, &widgets::row(&[&comment, &send], 6.0, c));
+    fields.comment = Some(comment);
+
+    // Newest first.
+    let mut events = timeline(issue);
+    events.reverse();
     let list = widgets::column(0.0, c);
-    let mut previous: Option<i64> = None;
-    for event in timeline(issue) {
-        if let Some(before) = previous {
-            let text = if event.at > now {
-                format!("in {}", time::duration(event.at - now))
+    if issue.status == "in_progress"
+        && let Some(last) = events.first().map(|e| e.at)
+        && last <= now
+    {
+        list.addArrangedSubview(&gap(
+            &format!("{} ago · still in progress", time::duration(now - last)),
+            c,
+        ));
+    }
+    let mut newer: Option<i64> = None;
+    for event in events {
+        if let Some(above) = newer {
+            let text = if above > now {
+                format!("in {}", time::duration(above - now))
             } else {
-                format!("{} later", time::duration(event.at - before))
+                format!("{} later", time::duration(above - event.at))
             };
             list.addArrangedSubview(&gap(&text, c));
         }
-        previous = Some(event.at);
+        newer = Some(event.at);
 
         let (icon, color, name) = event_look(&event);
         let image = NSImageView::initWithFrame(NSImageView::alloc(c.mtm()), rect(RAIL, RAIL));
@@ -466,23 +486,7 @@ fn history(content: &Content, into: &NSStackView, fields: &mut Fields, c: &Contr
             widgets::add_wide(&list, &indent);
         }
     }
-    if issue.status == "in_progress"
-        && let Some(last) = previous
-        && last <= now
-    {
-        list.addArrangedSubview(&gap(
-            &format!("{} ago · still in progress", time::duration(now - last)),
-            c,
-        ));
-    }
     widgets::add_wide(into, &list);
-
-    let comment = field(&content.comment, "Leave a comment…", "comment", c);
-    let send = widgets::button("", Some("arrow.up.circle.fill"), "comment", c);
-    send.setBordered(false);
-    send.setToolTip(Some(ns_string!("Send comment (↩)")));
-    widgets::add_wide(into, &widgets::row(&[&comment, &send], 6.0, c));
-    fields.comment = Some(comment);
 }
 
 pub fn render(content: &Content, c: &Controller) -> (Retained<NSStackView>, Fields) {

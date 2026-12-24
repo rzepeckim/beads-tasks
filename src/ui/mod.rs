@@ -2,10 +2,15 @@
 
 mod actions;
 mod choices;
+mod compose;
+mod crumbs;
 mod detail;
 mod dialogs;
 mod editing;
+mod filters;
+mod guide;
 mod header;
+mod history;
 mod row;
 mod settings;
 #[cfg(debug_assertions)]
@@ -15,13 +20,17 @@ mod views;
 mod widgets;
 
 use crate::edit::Text;
+use crate::filter::{self, Rule};
+use crate::journal::{self, Entry};
 use crate::model::{Filter, Issue, Row, Snapshot, Sprint, SprintState};
+use crate::nav::{Place, Trail};
 use crate::{bd, model, time};
 use dispatch2::DispatchQueue;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::*;
+use objc2_foundation::NSBundle;
 use objc2_foundation::*;
 use settings::{OPEN_WITH, Settings, SettingsWindow};
 use std::cell::{Cell, OnceCell, RefCell};
@@ -34,6 +43,12 @@ const SEARCH_ITEM: &str = "search";
 const REFRESH_ITEM: &str = "refresh";
 const NEW_ITEM: &str = "new";
 const HIDDEN_KEY: &str = "hiddenColumns";
+const HISTORY_ITEM: &str = "history";
+const PATH_ITEM: &str = "path";
+const NAV_ITEM: &str = "navigate";
+/// Where the previous version of the app kept its settings.
+const BUNDLE_ID: &str = "io.github.rzepeckim.beads-tasks";
+const OLD_DOMAIN: &str = "local.beads-viewer";
 
 struct Project {
     path: PathBuf,
@@ -58,11 +73,26 @@ impl Project {
     }
 
     fn name(&self) -> String {
-        self.path.file_name().map_or_else(
-            || self.path.display().to_string(),
-            |n| n.to_string_lossy().into_owned(),
-        )
+        folder_name(&self.path)
     }
+}
+
+fn folder_name(path: &Path) -> String {
+    path.file_name().map_or_else(
+        || path.display().to_string(),
+        |n| n.to_string_lossy().into_owned(),
+    )
+}
+
+/// Where the activity log lives. `BEADS_SUPPORT_DIR` overrides it in tests.
+fn support_dir() -> PathBuf {
+    std::env::var_os("BEADS_SUPPORT_DIR").map_or_else(
+        || {
+            let home = std::env::var_os("HOME").unwrap_or_default();
+            PathBuf::from(home).join("Library/Application Support/Beads Tasks")
+        },
+        PathBuf::from,
+    )
 }
 
 /// Sidebar rows. The outline view does not retain its items, so the strings
@@ -102,6 +132,9 @@ struct State {
     force: bool,
     /// Task to select after the next load.
     reveal: Option<String>,
+    /// Column filters on top of the segment and the search.
+    rules: Vec<Rule>,
+    trail: Trail,
 }
 
 impl State {
@@ -136,6 +169,9 @@ struct Ui {
     inspector: Retained<NSScrollView>,
     document: Retained<views::Flipped>,
     search: Retained<NSSearchToolbarItem>,
+    path: Retained<NSPathControl>,
+    rules: Retained<NSStackView>,
+    nav: Retained<NSSegmentedControl>,
 }
 
 #[derive(Default)]
@@ -155,6 +191,12 @@ struct Ivars {
     /// Writes not yet finished; loads started before then are stale.
     pending: Cell<usize>,
     writer: OnceCell<dispatch2::DispatchRetained<DispatchQueue>>,
+    activity: OnceCell<Retained<history::History>>,
+    guide: RefCell<Option<Retained<NSWindow>>>,
+    page: Cell<usize>,
+    form: RefCell<Option<std::rc::Rc<compose::Form>>>,
+    #[cfg(debug_assertions)]
+    staged: Cell<bool>,
 }
 
 /// Runs on the main thread, where the controller lives.
@@ -183,9 +225,13 @@ define_class!(
         #[unsafe(method(applicationDidFinishLaunching:))]
         fn did_finish_launching(&self, _: &NSNotification) {
             self.build_window();
+            self.migrate_defaults();
             self.restore_projects();
             #[cfg(debug_assertions)]
             snapshot::schedule(self);
+            if std::env::var_os("BEADS_SNAPSHOT").is_none() {
+                self.show_guide_once();
+            }
             unsafe {
                 NSTimer::scheduledTimerWithTimeInterval_target_selector_userInfo_repeats(
                     4.0,
@@ -451,7 +497,12 @@ define_class!(
     unsafe impl NSMenuDelegate for Controller {
         #[unsafe(method(menuNeedsUpdate:))]
         fn menu_needs_update(&self, menu: &NSMenu) {
-            self.fill_context_menu(menu);
+            let header = self.ui().table.headerView().and_then(|h| h.menu());
+            if header.is_some_and(|h| std::ptr::eq(&*h, menu)) {
+                self.fill_header_menu(menu);
+            } else {
+                self.fill_context_menu(menu);
+            }
         }
     }
 
@@ -617,7 +668,35 @@ define_class!(
 
         #[unsafe(method(newTask:))]
         fn new_task_action(&self, _: Option<&AnyObject>) {
-            self.new_task();
+            self.compose("task");
+        }
+
+        #[unsafe(method(newItem:))]
+        fn new_item(&self, sender: &NSMenuItem) {
+            let kind = sender.representedObject().and_then(|o| o.downcast::<NSString>().ok());
+            if let Some(kind) = kind {
+                self.compose(&kind.to_string());
+            }
+        }
+
+        #[unsafe(method(formCreate:))]
+        fn form_create_action(&self, _: Option<&AnyObject>) {
+            self.form_create();
+        }
+
+        #[unsafe(method(formCancel:))]
+        fn form_cancel_action(&self, _: Option<&AnyObject>) {
+            self.close_form();
+        }
+
+        #[unsafe(method(formMore:))]
+        fn form_more_action(&self, _: Option<&AnyObject>) {
+            self.form_more();
+        }
+
+        #[unsafe(method(formSprintChanged:))]
+        fn form_sprint_action(&self, _: Option<&AnyObject>) {
+            self.form_sprint_changed();
         }
 
         #[unsafe(method(renameTask:))]
@@ -655,6 +734,86 @@ define_class!(
             self.popup_at_selection("priority");
         }
 
+        #[unsafe(method(cellClicked:))]
+        fn cell_click(&self, _: Option<&AnyObject>) {
+            self.cell_clicked();
+        }
+
+        #[unsafe(method(filterCommand:))]
+        fn filter_menu(&self, sender: &NSMenuItem) {
+            let command = sender.representedObject().and_then(|o| o.downcast::<NSString>().ok());
+            if let Some(command) = command {
+                self.filter_command(&command.to_string());
+            }
+        }
+
+        #[unsafe(method(filterButton:))]
+        fn filter_button(&self, sender: &NSControl) {
+            if let Some(command) = sender.identifier() {
+                self.filter_command(&command.to_string());
+            }
+        }
+
+        #[unsafe(method(browseSprint:))]
+        fn browse_sprint(&self, sender: &NSMenuItem) {
+            let label = sender.representedObject().and_then(|o| o.downcast::<NSString>().ok());
+            if let Some(label) = label {
+                let label = label.to_string();
+                self.browse((!label.is_empty()).then_some(label));
+            }
+        }
+
+        #[unsafe(method(navigate:))]
+        fn navigate(&self, sender: &NSSegmentedControl) {
+            self.go(sender.selectedSegment() == 1);
+        }
+
+        #[unsafe(method(goBack:))]
+        fn go_back(&self, _: Option<&AnyObject>) {
+            self.go(false);
+        }
+
+        #[unsafe(method(goForward:))]
+        fn go_forward(&self, _: Option<&AnyObject>) {
+            self.go(true);
+        }
+
+        #[unsafe(method(crumbClicked:))]
+        fn crumb(&self, _: Option<&AnyObject>) {
+            self.crumb_clicked();
+        }
+
+        #[unsafe(method(showActivity:))]
+        fn show_activity_action(&self, _: Option<&AnyObject>) {
+            self.show_activity();
+        }
+
+        #[unsafe(method(revealEntry:))]
+        fn reveal_entry(&self, row: &NSNumber) {
+            self.reveal_change(row.as_usize());
+        }
+
+        #[unsafe(method(showGuide:))]
+        fn show_guide_action(&self, _: Option<&AnyObject>) {
+            self.show_window();
+            self.show_guide();
+        }
+
+        #[unsafe(method(guideNext:))]
+        fn guide_next(&self, _: Option<&AnyObject>) {
+            self.guide_page(self.ivars().page.get() + 1);
+        }
+
+        #[unsafe(method(guideBack:))]
+        fn guide_back(&self, _: Option<&AnyObject>) {
+            self.guide_page(self.ivars().page.get().saturating_sub(1));
+        }
+
+        #[unsafe(method(guideSkip:))]
+        fn guide_skip(&self, _: Option<&AnyObject>) {
+            self.close_guide();
+        }
+
         #[unsafe(method(toggleColumn:))]
         fn toggle_column(&self, sender: &NSMenuItem) {
             self.toggle_column_of(sender);
@@ -687,9 +846,12 @@ fn toolbar_items() -> Retained<NSArray<NSString>> {
         NSArray::from_slice(&[
             NSToolbarToggleSidebarItemIdentifier,
             NSToolbarSidebarTrackingSeparatorItemIdentifier,
+            &NSString::from_str(NAV_ITEM),
             NSToolbarFlexibleSpaceItemIdentifier,
+            &NSString::from_str(PATH_ITEM),
+            NSToolbarFlexibleSpaceItemIdentifier,
+            &NSString::from_str(HISTORY_ITEM),
             &NSString::from_str(NEW_ITEM),
-            &NSString::from_str(REFRESH_ITEM),
             &NSString::from_str(SEARCH_ITEM),
             NSToolbarInspectorTrackingSeparatorItemIdentifier,
             NSToolbarFlexibleSpaceItemIdentifier,
@@ -761,29 +923,120 @@ impl Controller {
         }
     }
 
-    /// Right click on the table header chooses the columns.
-    fn column_menu(&self) -> Retained<NSMenu> {
+    /// Everything that can be created, for the "+" button.
+    fn new_menu(&self) -> Retained<NSMenu> {
         let menu = NSMenu::new(self.mtm());
+        let add = |title: &str, kind: &str, icon: &str| {
+            let item = widgets::menu_item(title, sel!(newItem:), kind, self);
+            item.setImage(symbol(icon).as_deref());
+            menu.addItem(&item);
+        };
+        for (title, kind, icon) in compose::KINDS {
+            add(&format!("New {title}…"), kind, icon);
+        }
+        menu.addItem(&NSMenuItem::separatorItem(self.mtm()));
+        add("New Sprint…", "sprint", "flag");
+        menu
+    }
+
+    fn apply_hidden_columns(&self) {
         let hidden: Vec<String> = NSUserDefaults::standardUserDefaults()
             .stringArrayForKey(&NSString::from_str(HIDDEN_KEY))
             .map(|list| list.iter().map(|s| s.to_string()).collect())
             .unwrap_or_default();
         for column in self.ui().table.tableColumns().iter() {
-            let identifier = column.identifier().to_string();
-            column.setHidden(hidden.contains(&identifier));
-            let title = column.title().to_string();
-            if identifier == "title" || title.is_empty() {
-                continue;
-            }
-            let item = widgets::menu_item(&title, sel!(toggleColumn:), &identifier, self);
-            item.setState(if column.isHidden() {
-                NSControlStateValueOff
-            } else {
-                NSControlStateValueOn
-            });
-            menu.addItem(&item);
+            column.setHidden(hidden.contains(&column.identifier().to_string()));
         }
-        menu
+    }
+
+    /// Carries the project list over from the app's earlier name, once.
+    fn migrate_defaults(&self) {
+        // Only the installed app has this identifier; development builds and
+        // tests must not pick up the user's projects.
+        let installed = NSBundle::mainBundle()
+            .bundleIdentifier()
+            .is_some_and(|id| id.to_string() == BUNDLE_ID);
+        if !installed {
+            return;
+        }
+        let defaults = NSUserDefaults::standardUserDefaults();
+        let key = NSString::from_str(PROJECTS_KEY);
+        if defaults.objectForKey(&key).is_some() {
+            return;
+        }
+        let old = defaults
+            .persistentDomainForName(&NSString::from_str(OLD_DOMAIN))
+            .and_then(|domain| domain.objectForKey(&key));
+        if let Some(projects) = old {
+            unsafe { defaults.setObject_forKey(Some(&projects), &key) };
+        }
+    }
+
+    /// Appends to the activity log and refreshes the window if it is open.
+    fn record(&self, entries: Vec<Entry>) {
+        // A log that cannot be written must not get in the way of the edit.
+        if let Err(error) = journal::append(&support_dir().join("activity.jsonl"), &entries) {
+            eprintln!("activity log: {error}");
+        }
+        if let Some(activity) = self.ivars().activity.get()
+            && activity.window().isVisible()
+        {
+            self.fill_activity(activity);
+        }
+    }
+
+    fn fill_activity(&self, activity: &history::History) {
+        let project: Vec<Entry> = self
+            .ivars()
+            .state
+            .borrow()
+            .projects
+            .iter()
+            .filter_map(|p| p.snapshot.as_ref().map(|s| (p.name(), s)))
+            .flat_map(|(name, snapshot)| journal::from_project(&name, snapshot))
+            .collect();
+        activity.set_entries(
+            project,
+            journal::load(&support_dir().join("activity.jsonl")),
+        );
+    }
+
+    fn show_activity(&self) {
+        let activity = self.ivars().activity.get_or_init(|| {
+            let this: &AnyObject = self.as_ref();
+            // SAFETY: the controller lives as long as the application.
+            let owner = unsafe { Retained::retain(this as *const AnyObject as *mut AnyObject) };
+            history::History::new(owner.expect("self"), self.mtm())
+        });
+        self.fill_activity(activity);
+        activity.window().makeKeyAndOrderFront(None);
+    }
+
+    /// Opens the task of an activity line in the main window.
+    fn reveal_change(&self, row: usize) {
+        let Some(entry) = self.ivars().activity.get().and_then(|a| a.entry(row)) else {
+            return;
+        };
+        let found = {
+            let mut state = self.ivars().state.borrow_mut();
+            let found = state.projects.iter().position(|p| {
+                p.name() == entry.project
+                    && p.snapshot
+                        .as_ref()
+                        .is_some_and(|s| s.get(&entry.id).is_some())
+            });
+            if let Some(index) = found {
+                state.project = index;
+                state.sprint = None;
+                state.rules.clear();
+            }
+            found
+        };
+        if found.is_some() {
+            self.show_window();
+            self.rebuild_sidebar();
+            self.open_issue(&entry.id);
+        }
     }
 
     fn toggle_column_of(&self, item: &NSMenuItem) {
@@ -852,6 +1105,7 @@ impl Controller {
             list.table.setDelegate(Some(ProtocolObject::from_ref(self)));
         }
         unsafe { list.table.setTarget(Some(self)) };
+        unsafe { list.table.setAction(Some(sel!(cellClicked:))) };
         unsafe { list.table.setDoubleAction(Some(sel!(renameTask:))) };
         list.table
             .setDraggingSourceOperationMask_forLocal(NSDragOperation::Copy, false);
@@ -916,7 +1170,29 @@ impl Controller {
         unsafe { window.setReleasedWhenClosed(false) };
         window.setContentViewController(Some(&split));
         window.setContentSize(frame.size);
-        window.setTitle(ns_string!("Beads Viewer"));
+        window.setTitle(ns_string!("Beads Tasks"));
+        // The path in the toolbar says more than a title can.
+        window.setTitleVisibility(NSWindowTitleVisibility::Hidden);
+
+        let path = NSPathControl::initWithFrame(
+            NSPathControl::alloc(mtm),
+            NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(320.0, 24.0)),
+        );
+        path.setPathStyle(NSPathStyle::Standard);
+        path.setBackgroundColor(Some(&NSColor::clearColor()));
+        self.target(&path, sel!(crumbClicked:));
+
+        let nav = NSSegmentedControl::initWithFrame(
+            NSSegmentedControl::alloc(mtm),
+            NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(64.0, 24.0)),
+        );
+        nav.setSegmentCount(2);
+        nav.setTrackingMode(NSSegmentSwitchTracking::Momentary);
+        for (segment, icon) in ["chevron.left", "chevron.right"].into_iter().enumerate() {
+            nav.setImage_forSegment(symbol(icon).as_deref(), segment as isize);
+            nav.setEnabled_forSegment(false, segment as isize);
+        }
+        self.target(&nav, sel!(navigate:));
 
         let search = NSSearchToolbarItem::initWithItemIdentifier(
             NSSearchToolbarItem::alloc(mtm),
@@ -938,6 +1214,9 @@ impl Controller {
             inspector: detail.scroll,
             document: detail.document,
             search,
+            path,
+            rules: list.rules,
+            nav,
         };
         assert!(self.ivars().ui.set(ui).is_ok(), "window built twice");
 
@@ -949,8 +1228,11 @@ impl Controller {
 
         window.setDelegate(Some(ProtocolObject::from_ref(self)));
         if let Some(header) = self.ui().table.headerView() {
-            unsafe { header.setMenu(Some(&self.column_menu())) };
+            let menu = NSMenu::new(mtm);
+            menu.setDelegate(Some(ProtocolObject::from_ref(self)));
+            unsafe { header.setMenu(Some(&menu)) };
         }
+        self.apply_hidden_columns();
         window.center();
         window.setFrameAutosaveName(ns_string!("main"));
         self.set_filter(OPEN_WITH[self.settings().open_with as usize]);
@@ -961,18 +1243,60 @@ impl Controller {
     fn make_toolbar_item(&self, identifier: &NSString) -> Option<Retained<NSToolbarItem>> {
         let mtm = self.mtm();
         match identifier.to_string().as_str() {
-            NEW_ITEM => {
+            NAV_ITEM => {
                 let item =
                     NSToolbarItem::initWithItemIdentifier(NSToolbarItem::alloc(mtm), identifier);
-                item.setLabel(ns_string!("New Task"));
-                item.setToolTip(Some(ns_string!("New task (⌘N)")));
-                item.setImage(symbol("square.and.pencil").as_deref());
+                item.setLabel(ns_string!("Back/Forward"));
+                item.setNavigational(true);
+                item.setView(Some(&self.ui().nav));
+                Some(item)
+            }
+            PATH_ITEM => {
+                let item =
+                    NSToolbarItem::initWithItemIdentifier(NSToolbarItem::alloc(mtm), identifier);
+                item.setLabel(ns_string!("Location"));
+                // The toolbar draws its capsule tight around the view, so
+                // the path brings its own margins.
+                let path = &self.ui().path;
+                let holder = NSView::new(mtm);
+                path.setTranslatesAutoresizingMaskIntoConstraints(false);
+                holder.addSubview(path);
+                widgets::pin(&[
+                    path.leadingAnchor()
+                        .constraintEqualToAnchor_constant(&holder.leadingAnchor(), 14.0),
+                    path.trailingAnchor()
+                        .constraintEqualToAnchor_constant(&holder.trailingAnchor(), -14.0),
+                    path.centerYAnchor()
+                        .constraintEqualToAnchor(&holder.centerYAnchor()),
+                    holder.heightAnchor().constraintEqualToConstant(30.0),
+                ]);
+                item.setView(Some(&holder));
+                Some(item)
+            }
+            HISTORY_ITEM => {
+                let item =
+                    NSToolbarItem::initWithItemIdentifier(NSToolbarItem::alloc(mtm), identifier);
+                item.setLabel(ns_string!("Activity"));
+                item.setToolTip(Some(ns_string!("Recent changes (⌘Y)")));
+                item.setImage(symbol("clock.arrow.circlepath").as_deref());
                 item.setBordered(true);
                 unsafe {
                     item.setTarget(Some(self));
-                    item.setAction(Some(sel!(newTask:)));
+                    item.setAction(Some(sel!(showActivity:)));
                 }
                 Some(item)
+            }
+            NEW_ITEM => {
+                let item = NSMenuToolbarItem::initWithItemIdentifier(
+                    NSMenuToolbarItem::alloc(mtm),
+                    identifier,
+                );
+                item.setLabel(ns_string!("New"));
+                item.setToolTip(Some(ns_string!("New task (⌘N)")));
+                item.setImage(symbol("plus").as_deref());
+                item.setBordered(true);
+                item.setMenu(&self.new_menu());
+                Some(item.into_super())
             }
             SEARCH_ITEM => Some(self.ui().search.clone().into_super()),
             REFRESH_ITEM => {
@@ -1131,6 +1455,21 @@ impl Controller {
         let Some(index) = self.clicked_project() else {
             return;
         };
+        let name = self
+            .ivars()
+            .state
+            .borrow()
+            .projects
+            .get(index)
+            .map(Project::name);
+        let Some(name) = name else {
+            return;
+        };
+        let question = format!("Remove {name} from the list?");
+        let detail = "The folder and its tasks stay on disk. You can add it again with ⌘O.";
+        if !dialogs::confirm(&question, detail, "Remove", self) {
+            return;
+        }
         {
             let mut state = self.ivars().state.borrow_mut();
             state.projects.remove(index);
@@ -1404,6 +1743,7 @@ impl Controller {
                 rows,
                 sort,
                 picked,
+                rules,
                 ..
             } = &mut *state;
             let current = projects.get(*project);
@@ -1411,6 +1751,9 @@ impl Controller {
             let sprint = sprint.as_deref();
 
             *rows = snapshot.map_or_else(Vec::new, |s| s.rows(filter, sprint, search));
+            if let Some(s) = snapshot {
+                *rows = filter::apply(s, std::mem::take(rows), rules, now);
+            }
             // Sorting by a column replaces the sections with one flat list.
             if let (Some(s), Some((key, ascending))) = (snapshot, sort.as_ref()) {
                 let mut indices: Vec<usize> = rows
@@ -1437,13 +1780,13 @@ impl Controller {
                 Some(p) if p.snapshot.is_none() => {
                     p.error.clone().unwrap_or_else(|| "Loading…".into())
                 }
+                Some(_) if rows.is_empty() && !rules.is_empty() => {
+                    "No tasks match the filters".into()
+                }
                 Some(_) if rows.is_empty() => "No tasks in this view".into(),
                 Some(_) => String::new(),
             };
-            let title = current.map(|p| match sprint {
-                Some(s) => format!("{} · {s}", p.name()),
-                None => p.name(),
-            });
+            let title = current.map(Project::name);
             let selected_rows: Vec<usize> = (0..rows.len())
                 .filter(|&row| match rows[row] {
                     Row::Issue(i) => snapshot.is_some_and(|s| picked.contains(&s.issues[i].id)),
@@ -1454,7 +1797,7 @@ impl Controller {
         };
 
         ui.window.setTitle(&NSString::from_str(
-            title.as_deref().unwrap_or("Beads Viewer"),
+            title.as_deref().unwrap_or("Beads Tasks"),
         ));
         ui.notice
             .setStringValue(&NSString::from_str(notice.as_deref().unwrap_or("")));
@@ -1470,6 +1813,8 @@ impl Controller {
                 i as isize,
             );
         }
+        self.show_crumbs();
+        self.show_rules();
         ui.empty.setStringValue(&NSString::from_str(&empty));
         ui.empty.setHidden(empty.is_empty());
 
@@ -1487,6 +1832,7 @@ impl Controller {
     /// Rebuilds the inspector when what it shows has changed. A refresh from
     /// outside never interrupts typing; an action of the user always redraws.
     fn show_detail(&self) {
+        self.note_place();
         let ui = self.ui();
         let typing = ui.window.firstResponder().is_some_and(|r| {
             r.downcast::<NSView>()
@@ -1602,7 +1948,8 @@ impl Controller {
         let visible = {
             let state = self.ivars().state.borrow();
             state.snapshot().is_some_and(|s| {
-                s.rows(self.filter(), state.sprint.as_deref(), &state.search)
+                let rows = s.rows(self.filter(), state.sprint.as_deref(), &state.search);
+                filter::apply(s, rows, &state.rules, crate::time::now())
                     .iter()
                     .any(|row| matches!(row, Row::Issue(i) if s.issues[*i].id == id))
             })
@@ -1612,6 +1959,7 @@ impl Controller {
                 let mut state = self.ivars().state.borrow_mut();
                 state.sprint = None;
                 state.search.clear();
+                state.rules.clear();
             }
             self.ui()
                 .search
@@ -1625,6 +1973,54 @@ impl Controller {
         if table.selectedRow() >= 0 {
             table.scrollRowToVisible(table.selectedRow());
         }
+    }
+
+    /// Remembers the single selected task for back and forward.
+    fn note_place(&self) {
+        {
+            let mut state = self.ivars().state.borrow_mut();
+            let place = state.selected.clone().and_then(|id| {
+                let project = state.projects.get(state.project)?.path.clone();
+                Some(Place { project, id })
+            });
+            if let Some(place) = place {
+                state.trail.visit(place);
+            }
+        }
+        self.enable_nav();
+    }
+
+    fn enable_nav(&self) {
+        let state = self.ivars().state.borrow();
+        let nav = &self.ui().nav;
+        nav.setEnabled_forSegment(state.trail.can_go_back(), 0);
+        nav.setEnabled_forSegment(state.trail.can_go_forward(), 1);
+    }
+
+    fn go(&self, forward: bool) {
+        let place = {
+            let mut state = self.ivars().state.borrow_mut();
+            let place = if forward {
+                state.trail.forward()
+            } else {
+                state.trail.back()
+            };
+            let Some(place) = place else {
+                return;
+            };
+            let Some(index) = state.projects.iter().position(|p| p.path == place.project) else {
+                return;
+            };
+            if state.project != index {
+                state.project = index;
+                state.sprint = None;
+                state.rules.clear();
+            }
+            place
+        };
+        self.rebuild_sidebar();
+        self.open_issue(&place.id);
+        self.enable_nav();
     }
 
     fn section_cell(&self, row: usize) -> Option<Retained<NSView>> {

@@ -185,6 +185,45 @@ impl Change {
         }
     }
 
+    /// One line for the activity log: what differs from the task as it is.
+    pub fn describe(&self, issue: &Issue) -> String {
+        let or_none = |s: &str| {
+            if s.is_empty() {
+                "none".to_string()
+            } else {
+                s.to_string()
+            }
+        };
+        let day = |s: &str| or_none(&s.chars().take(10).collect::<String>());
+        match self {
+            Change::Title(t) => format!("Renamed from “{}” to “{t}”", issue.title),
+            Change::Text(field, _) => format!("Edited {}", field.title().to_lowercase()),
+            Change::Status(status, _) => format!(
+                "Status {} → {}",
+                issue.status.replace('_', " "),
+                status.replace('_', " ")
+            ),
+            Change::Priority(p) => format!("Priority P{} → P{p}", issue.priority),
+            Change::Kind(k) => format!("Type {} → {k}", issue.issue_type),
+            Change::Assignee(a) => {
+                format!("Assignee {} → {}", or_none(&issue.assignee), or_none(a))
+            }
+            Change::Estimate(m) => format!(
+                "Estimate {} → {m} min",
+                issue.estimated_minutes.unwrap_or(0)
+            ),
+            Change::Due(d) => format!("Due date {} → {}", day(&issue.due_at), day(d)),
+            Change::Defer(d) => {
+                format!("Deferred until {} → {}", day(&issue.defer_until), day(d))
+            }
+            Change::Labels(labels) => format!(
+                "Labels {} → {}",
+                or_none(&issue.labels.join(", ")),
+                or_none(&labels.join(", "))
+            ),
+        }
+    }
+
     /// The change that restores the task as it is now.
     pub fn inverse(&self, issue: &Issue) -> Change {
         match self {

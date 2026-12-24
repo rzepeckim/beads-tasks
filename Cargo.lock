@@ -3,7 +3,7 @@
 version = 4
 
 [[package]]
-name = "beads-viewer"
+name = "beads-tasks"
 version = "0.1.0"
 dependencies = [
  "dispatch2",

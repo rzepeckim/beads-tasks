@@ -1,16 +1,40 @@
-//! Development aid: `BEADS_SNAPSHOT=out.png cargo run -- <project>` renders the
-//! window to a file without needing the screen recording permission.
+//! Development aid: renders the window to a file without needing the screen
+//! recording permission. `scripts/screenshots.sh` drives it.
+//!
+//! - `BEADS_SNAPSHOT=out.png` writes the window, then quits. An open sheet goes
+//!   to `out.sheet.png`.
+//! - `BEADS_SNAPSHOT_SELECT=id` selects a task.
+//! - `BEADS_SNAPSHOT_SHOW=a,b` with `multi`, `settings`, `activity`, `guide`,
+//!   `task`, `sprint`, `more`, `filter`, `sprintview`, `inspector` (the details
+//!   panel is closed otherwise).
+//! - `BEADS_APPEARANCE=light|dark` overrides the system appearance.
 
 use super::Controller;
+use crate::filter::{Column, Operator, Rule};
 use objc2::{DefinedClass, MainThreadOnly, sel};
-use objc2_app_kit::{NSApplication, NSBitmapImageFileType};
-use objc2_foundation::{NSDictionary, NSIndexSet, NSString, NSTimer};
+use objc2_app_kit::*;
+use objc2_foundation::{NSDictionary, NSIndexSet, NSPoint, NSString, NSTimer, ns_string};
 
 pub fn schedule(controller: &Controller) {
-    if std::env::var_os("BEADS_SNAPSHOT").is_some() {
+    if std::env::var_os("BEADS_SNAPSHOT").is_none() {
+        return;
+    }
+    if let Ok(appearance) = std::env::var("BEADS_APPEARANCE") {
+        let name = unsafe {
+            if appearance == "light" {
+                NSAppearanceNameAqua
+            } else {
+                NSAppearanceNameDarkAqua
+            }
+        };
+        NSApplication::sharedApplication(controller.mtm())
+            .setAppearance(NSAppearance::appearanceNamed(name).as_deref());
+    }
+    // Loading takes a moment; the second timer lets the changes settle.
+    for delay in [7.0, 9.0] {
         unsafe {
             NSTimer::scheduledTimerWithTimeInterval_target_selector_userInfo_repeats(
-                8.0,
+                delay,
                 controller,
                 sel!(writeSnapshot:),
                 None,
@@ -24,24 +48,131 @@ pub fn write(controller: &Controller) {
     let Ok(path) = std::env::var("BEADS_SNAPSHOT") else {
         return;
     };
-    let ui = controller.ui();
-    // A row below the first section, so the highlighted one stays unselected.
-    let row = if ui.table.numberOfRows() > 3 { 3 } else { 1 };
-    if ui.table.numberOfRows() > row as isize {
-        ui.table
-            .selectRowIndexes_byExtendingSelection(&NSIndexSet::indexSetWithIndex(row), false);
+    let show = std::env::var("BEADS_SNAPSHOT_SHOW").unwrap_or_default();
+    let has = |what: &str| show.split(',').any(|s| s == what);
+    if !controller.ivars().staged.replace(true) {
+        stage(controller, &has);
+        return;
     }
-    if std::env::var_os("BEADS_SNAPSHOT_MULTI").is_some() {
-        ui.table
-            .selectRowIndexes_byExtendingSelection(&NSIndexSet::indexSetWithIndex(row + 1), true);
+    let main = &controller.ui().window;
+    let window = match (
+        controller.ivars().preferences.get(),
+        controller.ivars().activity.get(),
+    ) {
+        (Some(preferences), _) if has("settings") => &*preferences.window,
+        (_, Some(activity)) if has("activity") => activity.window(),
+        _ => &**main,
+    };
+    render(window, &path);
+    if let Some(sheet) = main.attachedSheet() {
+        render(&sheet, &path.replace(".png", ".sheet.png"));
     }
-    if std::env::var_os("BEADS_SNAPSHOT_SETTINGS").is_some() {
+    NSApplication::sharedApplication(controller.mtm()).terminate(None);
+}
+
+fn stage(controller: &Controller, has: &dyn Fn(&str) -> bool) {
+    // The details panel only appears in the shots that are about it.
+    let split = controller
+        .ui()
+        .window
+        .contentViewController()
+        .and_then(|c| c.downcast::<NSSplitViewController>().ok());
+    if let Some(details) = split.and_then(|s| s.splitViewItems().iter().nth(2)) {
+        details.setCollapsed(!has("inspector"));
+    }
+    if has("sprintview") {
+        let newest = controller
+            .ivars()
+            .state
+            .borrow()
+            .snapshot()
+            .and_then(|s| s.sprints().into_iter().find(|s| s.done < s.total))
+            .map(|s| s.label);
+        controller.browse(newest);
+    }
+    if has("filter") {
+        controller.add_rule(Rule::new(Column::Priority, Operator::AtMost, "1"));
+        controller.add_rule(Rule::new(
+            Column::Title,
+            Operator::Regex,
+            "(sync|offline|push)",
+        ));
+    }
+    if let Ok(id) = std::env::var("BEADS_SNAPSHOT_SELECT") {
+        controller.open_issue(&id);
+    }
+    let table = &controller.ui().table;
+    if has("multi") && table.selectedRow() >= 0 {
+        for next in 1..3 {
+            let row = NSIndexSet::indexSetWithIndex(table.selectedRow() as usize + next);
+            table.selectRowIndexes_byExtendingSelection(&row, true);
+        }
+    }
+    if has("settings") {
         controller.show_settings();
     }
-    let window = match controller.ivars().preferences.get() {
-        Some(preferences) => &preferences.window,
-        None => &ui.window,
-    };
+    if has("activity") {
+        controller.show_activity();
+    }
+    if has("guide") {
+        controller.show_guide();
+    }
+    if has("task") {
+        controller.compose("task");
+    }
+    if has("sprint") {
+        controller.compose("sprint");
+    }
+    if has("more") {
+        controller.form_more();
+    }
+    // Checks that the sheet can be left: no sheet file means it closed.
+    if let Some(sheet) = controller.ui().window.attachedSheet() {
+        for (flag, key, code, modifiers) in [
+            ("escape", "\u{1b}", 53, NSEventModifierFlags::empty()),
+            ("command-w", "w", 13, NSEventModifierFlags::Command),
+        ] {
+            if has(flag) {
+                press(&sheet, key, code, modifiers);
+            }
+        }
+        if has("cancel")
+            && let Some(button) = sheet.contentView().and_then(|v| find_button(&v, "Cancel"))
+        {
+            unsafe { button.performClick(None) };
+        }
+    }
+}
+
+fn press(window: &NSWindow, key: &str, code: u16, modifiers: NSEventModifierFlags) {
+    let key = NSString::from_str(key);
+    let event = NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
+        NSEventType::KeyDown,
+        NSPoint::new(0.0, 0.0),
+        modifiers,
+        0.0,
+        window.windowNumber(),
+        None,
+        &key,
+        &key,
+        false,
+        code,
+    );
+    if let Some(event) = event {
+        window.performKeyEquivalent(&event);
+    }
+}
+
+fn find_button(view: &NSView, title: &str) -> Option<objc2::rc::Retained<NSButton>> {
+    view.subviews()
+        .iter()
+        .find_map(|child| match child.clone().downcast::<NSButton>() {
+            Ok(button) if button.title().to_string() == title => Some(button),
+            _ => find_button(&child, title),
+        })
+}
+
+fn render(window: &NSWindow, path: &str) {
     window.displayIfNeeded();
     // The superview of the content view includes the title bar and toolbar.
     let view = window
@@ -49,14 +180,16 @@ pub fn write(controller: &Controller) {
         .and_then(|v| unsafe { v.superview() })
         .expect("window frame view");
     let bounds = view.bounds();
-    let image = view
-        .bitmapImageRepForCachingDisplayInRect(bounds)
-        .expect("bitmap");
+    let Some(image) = view.bitmapImageRepForCachingDisplayInRect(bounds) else {
+        return;
+    };
     view.cacheDisplayInRect_toBitmapImageRep(bounds, &image);
     let data = unsafe {
         image.representationUsingType_properties(NSBitmapImageFileType::PNG, &NSDictionary::new())
+    };
+    if let Some(data) = data {
+        data.writeToFile_atomically(&NSString::from_str(path), true);
+    } else {
+        eprintln!("{}", ns_string!("could not encode the snapshot"));
     }
-    .expect("png");
-    data.writeToFile_atomically(&NSString::from_str(&path), true);
-    NSApplication::sharedApplication(controller.mtm()).terminate(None);
 }

@@ -107,6 +107,7 @@ pub struct List {
     pub filters: Retained<NSSegmentedControl>,
     pub table: Retained<NSTableView>,
     pub empty: Retained<NSTextField>,
+    pub rules: Retained<NSStackView>,
 }
 
 pub fn list(mtm: MainThreadMarker) -> List {
@@ -177,8 +178,17 @@ pub fn list(mtm: MainThreadMarker) -> List {
     empty.setMaximumNumberOfLines(6);
     empty.setLineBreakMode(NSLineBreakMode::ByWordWrapping);
 
+    let rules = NSStackView::stackViewWithViews(&NSArray::new(), mtm);
+    rules.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
+    rules.setSpacing(8.0);
+    rules.setClippingResistancePriority_forOrientation(
+        250.0,
+        NSLayoutConstraintOrientation::Horizontal,
+    );
+    rules.setHidden(true);
+
     // A stack view closes the gap when the overview is hidden.
-    let parts: [&NSView; 4] = [&notice, &chips, &bar, &filters];
+    let parts: [&NSView; 5] = [&notice, &chips, &bar, &filters, &rules];
     let header = NSStackView::stackViewWithViews(&NSArray::from_slice(&parts), mtm);
     header.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
     header.setAlignment(NSLayoutAttribute::Leading);
@@ -217,6 +227,9 @@ pub fn list(mtm: MainThreadMarker) -> List {
         chips
             .widthAnchor()
             .constraintLessThanOrEqualToAnchor(&header.widthAnchor()),
+        rules
+            .widthAnchor()
+            .constraintLessThanOrEqualToAnchor(&header.widthAnchor()),
         bar.widthAnchor()
             .constraintEqualToAnchor(&header.widthAnchor()),
         scroll
@@ -249,6 +262,7 @@ pub fn list(mtm: MainThreadMarker) -> List {
         filters,
         table,
         empty,
+        rules,
     }
 }
 
@@ -256,6 +270,13 @@ pub struct Detail {
     pub view: Retained<NSView>,
     pub scroll: Retained<NSScrollView>,
     pub document: Retained<Flipped>,
+}
+
+/// An empty view whose content starts at the top, for scroll views.
+pub fn flipped(mtm: MainThreadMarker) -> Retained<Flipped> {
+    let this = Flipped::alloc(mtm).set_ivars(());
+    // SAFETY: plain NSView init.
+    unsafe { msg_send![super(this), init] }
 }
 
 define_class!(
@@ -274,9 +295,7 @@ define_class!(
 );
 
 pub fn detail(mtm: MainThreadMarker) -> Detail {
-    let this = Flipped::alloc(mtm).set_ivars(());
-    // SAFETY: plain NSView init.
-    let document: Retained<Flipped> = unsafe { msg_send![super(this), init] };
+    let document = flipped(mtm);
     let scroll = scroll_around(&document, mtm);
     scroll.setDrawsBackground(false);
     document.setTranslatesAutoresizingMaskIntoConstraints(false);
@@ -398,10 +417,10 @@ fn submenu(bar: &NSMenu, title: &str, mtm: MainThreadMarker) -> Retained<NSMenu>
 pub fn main_menu(mtm: MainThreadMarker) -> Retained<NSMenu> {
     let bar = NSMenu::new(mtm);
 
-    let app = submenu(&bar, "Beads Viewer", mtm);
+    let app = submenu(&bar, "Beads Tasks", mtm);
     item(
         &app,
-        "About Beads Viewer",
+        "About Beads Tasks",
         sel!(orderFrontStandardAboutPanel:),
         "",
         mtm,
@@ -409,8 +428,8 @@ pub fn main_menu(mtm: MainThreadMarker) -> Retained<NSMenu> {
     app.addItem(&NSMenuItem::separatorItem(mtm));
     item(&app, "Settings…", sel!(showSettings:), ",", mtm);
     app.addItem(&NSMenuItem::separatorItem(mtm));
-    item(&app, "Hide Beads Viewer", sel!(hide:), "h", mtm);
-    item(&app, "Quit Beads Viewer", sel!(terminate:), "q", mtm);
+    item(&app, "Hide Beads Tasks", sel!(hide:), "h", mtm);
+    item(&app, "Quit Beads Tasks", sel!(terminate:), "q", mtm);
 
     let file = submenu(&bar, "File", mtm);
     item(&file, "New Task…", sel!(newTask:), "n", mtm);
@@ -442,6 +461,9 @@ pub fn main_menu(mtm: MainThreadMarker) -> Retained<NSMenu> {
     item(&task, "Delete…", sel!(deleteTasks:), "\u{8}", mtm);
 
     let view = submenu(&bar, "View", mtm);
+    item(&view, "Back", sel!(goBack:), "[", mtm);
+    item(&view, "Forward", sel!(goForward:), "]", mtm);
+    view.addItem(&NSMenuItem::separatorItem(mtm));
     item(&view, "Toggle Sidebar", sel!(toggleSidebar:), "s", mtm).setKeyEquivalentModifierMask(
         NSEventModifierFlags::Command | NSEventModifierFlags::Control,
     );
@@ -451,5 +473,9 @@ pub fn main_menu(mtm: MainThreadMarker) -> Retained<NSMenu> {
     let window = submenu(&bar, "Window", mtm);
     item(&window, "Minimize", sel!(performMiniaturize:), "m", mtm);
     item(&window, "Show Main Window", sel!(showMainWindow:), "0", mtm);
+    item(&window, "Activity", sel!(showActivity:), "y", mtm);
+
+    let help = submenu(&bar, "Help", mtm);
+    item(&help, "Welcome Guide", sel!(showGuide:), "", mtm);
     bar
 }
