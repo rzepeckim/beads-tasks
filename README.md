@@ -25,7 +25,7 @@ AppKit and Rust. No web view, no account, no server.
 
 ## Light on your Mac
 
-<img src="docs/assets/weight.png" alt="Idle memory footprint 54 MB, idle CPU 0%, download size 1.2 MB, no web view or browser engine">
+<img src="docs/assets/weight.png" alt="Idle memory footprint 56 MB, idle CPU 0%, download size 1.2 MB, no web view or browser engine">
 
 Measured with `footprint` and `ps` on an Apple silicon Mac, about 50 seconds after launch, with three demo projects (32 tasks). The short-lived `bd` processes that read the data are not included.
 
