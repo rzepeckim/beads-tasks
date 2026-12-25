@@ -7,9 +7,16 @@
 <meta name="description" content="A native Mac app for Beads (bd) projects, sprints and tasks. See what is running, ready and blocked. AppKit and Rust, no web view.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#0b0e14">
-<meta property="og:title" content="Beads Tasks">
-<meta property="og:description" content="Your bd tasks in a Mac window: what is running, ready and blocked.">
-<meta property="og:image" content="https://rzepeckim.github.io/beads-tasks/assets/main.png">
+<link rel="canonical" href="https://rzepeckim.github.io/beads-tasks/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Beads Tasks">
+<meta property="og:url" content="https://rzepeckim.github.io/beads-tasks/">
+<meta property="og:title" content="Beads Tasks: your bd tasks, in a Mac window">
+<meta property="og:description" content="See what is running, ready and blocked in every project. Native, free and open source.">
+<meta property="og:image" content="https://rzepeckim.github.io/beads-tasks/assets/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Beads Tasks window with a queue of tasks">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/icon.png">
 <link rel="stylesheet" href="site.css">
@@ -30,13 +37,13 @@
 <header class="black hero" id="top"><div class="wrap">
   <h1>Your bd tasks, in a Mac window.</h1>
   <div class="sub">
-    <p class="lead"><code>bd list</code> shows hb-b3 as open, but it can’t start until hb-b1 is done. Beads Tasks puts a lock on it and shows what it is waiting for.</p>
+    <p class="lead">See what is running, what is ready and what waits for something else, in every project.</p>
     <div class="install">
-      <div class="phone"><button class="button" type="button" id="share">Send the link to your Mac</button><p class="meta" id="shared" aria-live="polite">Beads Tasks runs on macOS 14 or later, with bd installed. It is 1.2 MB, free and MIT licensed.</p></div>
+      <div class="phone"><button class="button" type="button" id="share">Send the link to your Mac</button><p class="meta" id="shared" aria-live="polite">Beads Tasks runs on macOS 14 or later, with bd installed. It is free and MIT licensed.</p></div>
       <button class="cmd" type="button" id="cmd" aria-label="Copy the install command">
         <code>curl -fsSL https://raw.githubusercontent.com/rzepeckim/beads-tasks/main/scripts/install.sh | sh</code><em>Copy</em><span class="rail"><i></i></span>
       </button>
-      <p class="meta desk">Run this in Terminal to install. You need macOS 14 or later and bd. The app is 1.2 MB and MIT licensed. You can also <a href="https://github.com/rzepeckim/beads-tasks/releases/latest">download the zip</a>, then allow it once in System Settings.</p>
+      <p class="meta desk">Paste into Terminal. Needs macOS 14 or later and bd. Or <a href="https://github.com/rzepeckim/beads-tasks/releases/latest">download the zip</a>.</p>
     </div>
   </div>
   <div class="under">
@@ -70,8 +77,6 @@
       <button role="tab" data-img="filter" data-mark="24.4 18.0 31.6 3.5"><b>Filter bar</b><span>Add with F, click any part to change it.</span></button>
       <button role="tab" data-img="detail" data-mark="75.0 14.4 24.2 23.4"><b>Edit in place</b><span>Every field and a timeline of the task.</span></button>
       <button role="tab" data-img="multi" data-mark="75.2 11.4 11.0 11.7"><b>Change many at once</b><span>Status, priority or sprint for a selection.</span></button>
-      <button role="tab" data-img="compose" data-sheet><b>New task</b><span>The fields you need first.</span></button>
-      <button role="tab" data-img="new-sprint" data-sheet><b>New sprint</b><span>Name it and move tasks into it.</span></button>
       <button role="tab" data-img="activity" data-mark="1.3 7.9 20.4 4.5"><b>Activity</b><span>What changed, across projects.</span></button>
     </div>
     <div class="stage">
@@ -88,49 +93,22 @@
     <p class="lead">Type “priority”, “sprint” or a task ID.</p>
     <div class="palette"><input id="q" placeholder="Search or run…" aria-label="Demo command search" autocomplete="off"><ul id="res"></ul></div>
   </div>
-  <div>
-    <h2>Where your data goes</h2>
-    <p class="lead">The app reads and writes through bd on your Mac. It makes no network connections of its own.</p>
-    <div class="flow" id="flow"><div>Beads Tasks</div><i>runs</i><div><code>bd --sandbox</code></div><i>in</i><div>your project’s <code>.beads</code></div><button type="button" id="send">Follow a change</button></div>
-    <p class="after">Edits stay local until you run <code>bd dolt push</code> yourself.</p>
-    <h2 class="cost">What it costs to run</h2>
-    <p class="lead">About 56 MB of memory and 0% CPU when idle. Rust on AppKit, with no web view.</p>
-    <p class="fine">Measured with footprint(1) and ps(1) on an Apple silicon Mac, about 50 seconds after launch, with three demo projects (32 tasks). The short-lived bd processes that read the data are not included.</p>
-  </div>
-</div></section>
-
-<section class="faq" id="faq">
-  <div class="wrap">
+  <div id="faq">
     <h2>Questions</h2>
     <div class="list">
-      <details><summary>Does it send my tasks anywhere?</summary><p>No. The app makes no network connections of its own. It reads and writes through the bd tool on your Mac, and edits stay local until you run <code>bd dolt push</code> yourself.</p></details>
-      <details><summary>What do I need to run it?</summary><p>macOS 14 or later and the bd command line tool. The download is a universal build for Apple silicon and Intel.</p></details>
-      <details><summary>Why does macOS block it on first launch?</summary><p>The app is signed ad hoc and not notarized. Open it once, then allow it in System Settings, Privacy &amp; Security, Open Anyway. The Terminal installer avoids this step.</p></details>
+      <details><summary>Where does my data go?</summary><p>Nowhere. The app makes no network connections of its own. It reads and writes through <code>bd</code> on your Mac, and edits stay local until you run <code>bd dolt push</code>.</p></details>
+      <details><summary>Why does macOS block it on first launch?</summary><p>A browser download is not notarized. Open it once, then allow it in System Settings, Privacy &amp; Security, Open Anyway. The Terminal installer avoids this step.</p></details>
       <details><summary>Can I undo a change?</summary><p>Changes to task fields undo with &#8984;Z. New tasks, comments and deletions do not, so deleting asks first.</p></details>
-      <details><summary>Is it free?</summary><p>Yes. It is open source under the MIT License.</p></details>
+      <details><summary>How much does it use?</summary><p>About 56 MB of memory and 0% CPU when idle, measured on an Apple silicon Mac with three demo projects. It is Rust on AppKit, with no web view.</p></details>
     </div>
   </div>
-</section>
-
-<section class="get mist" id="get">
-  <div class="wrap">
-    <h2>Download</h2>
-    <p class="lead">Free and open source. macOS 14 or later, plus the bd command line tool.</p>
-    <div class="actions"><a class="button" href="https://github.com/rzepeckim/beads-tasks/releases/latest">Download for Mac</a></div>
-    <div class="command">
-      <pre id="commands" tabindex="0">brew install beads
-curl -fsSL https://raw.githubusercontent.com/rzepeckim/beads-tasks/main/scripts/install.sh | sh</pre>
-      <button class="button" type="button" id="copy">Copy</button>
-    </div>
-    <p class="note">The app is not notarized. After a browser download, macOS asks you to confirm it once in System Settings, Privacy &amp; Security, Open Anyway.</p>
-  </div>
-</section>
+</div></section>
 
 </main>
 
 <footer class="mist"><div class="wrap">
-  <span>MIT License. Beads Tasks is an independent project and is not affiliated with the Beads authors. Screenshots use invented demo data.</span>
-  <span class="links"><a href="guide.html">Documentation</a><a href="releases.html">Release notes</a><a href="https://github.com/rzepeckim/beads-tasks/releases.atom">Release feed</a><a href="https://github.com/rzepeckim/beads-tasks">Source</a><a href="https://github.com/rzepeckim/beads-tasks/issues">Report a problem</a><a href="https://github.com/rzepeckim/beads-tasks/blob/main/CONTRIBUTING.md">Contribute</a></span>
+  <span>MIT License. Not affiliated with the Beads authors.</span>
+  <span class="links"><a href="guide.html">Documentation</a><a href="releases.html">Release notes</a><a href="https://github.com/rzepeckim/beads-tasks">Source</a><a href="https://github.com/rzepeckim/beads-tasks/issues">Report a problem</a><a href="https://github.com/rzepeckim/beads-tasks/blob/main/CONTRIBUTING.md">Contribute</a></span>
 </div></footer>
 
 <dialog aria-label="Screenshot">
@@ -312,11 +290,6 @@ document.getElementById("share").addEventListener("click", async () => {
   } catch (error) { if (error.name !== "AbortError") shared.textContent = "Open " + link + " on your Mac."; }
 });
 
-/* A change travels along the privacy path and stops in the project. */
-document.getElementById("send").addEventListener("click", () => {
-  document.querySelectorAll("#flow div").forEach((box, i) => setTimeout(() => { box.classList.add("hit"); setTimeout(() => box.classList.remove("hit"), 450); }, i * 380));
-});
-
 const tabs = [...document.querySelectorAll('[role="tab"]')];
 const pic = document.getElementById("pic"), mark = document.getElementById("mark"), shot = document.getElementById("shot"), look = document.getElementById("look");
 const src = name => "assets/site/" + name + ".webp";
@@ -452,18 +425,6 @@ dialog.querySelector(".close").addEventListener("click", shut);
 dialog.addEventListener("cancel", event => { event.preventDefault(); shut(); });
 big.addEventListener("click", () => viewer.classList.toggle("full"));
 viewer.addEventListener("click", event => { if (event.target === viewer) shut(); });
-
-const copy = document.getElementById("copy");
-copy.addEventListener("click", async () => {
-  try {
-    await navigator.clipboard.writeText(document.getElementById("commands").textContent);
-    copy.textContent = "Copied";
-  } catch {
-    getSelection().selectAllChildren(document.getElementById("commands"));
-    copy.textContent = "Press ⌘C";
-  }
-  setTimeout(() => { copy.textContent = "Copy"; }, 2000);
-});
 </script>
 <script src="nav.js"></script>
 </body>
