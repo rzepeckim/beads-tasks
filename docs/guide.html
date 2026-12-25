@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Beads Tasks documentation</title>
-<meta name="description" content="Install and use Beads Tasks: filters, command palette, editing, sprints and keyboard shortcuts.">
+<meta name="description" content="Install and use Beads Tasks: the window, search, filters, editing, sprints, settings and keyboard shortcuts, with marked screenshots.">
+<meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#0b0e14">
 <link rel="icon" href="assets/icon.png">
 <link rel="stylesheet" href="site.css">
@@ -19,26 +20,107 @@
   </div>
   <a class="repo" href="https://github.com/rzepeckim/beads-tasks">GitHub</a>
   <a class="button" href="https://github.com/rzepeckim/beads-tasks/releases/latest">Download</a>
-</div><i class="progress"></i></nav>
+</div></nav>
 
-<header class="page-head black"><div class="wrap"><h1>Documentation</h1><p class="lead">How to install Beads Tasks and work with it.</p></div></header>
-<main class="wrap doc"><div class="toc" aria-label="Contents"><a href="#install">Install</a><a href="#start">First run</a><a href="#window">The window</a><a href="#order">Order and time</a><a href="#filters">Search and filters</a><a href="#palette">Command palette</a><a href="#edit">Create and edit</a><a href="#sprints">Sprints</a><a href="#activity">Activity</a><a href="#settings">Settings</a><a href="#keys">Keyboard shortcuts</a><a href="#privacy">Privacy</a><a href="#help">Troubleshooting</a></div>
-<article class="text"><section id="install"><h2>Install</h2><p>You need macOS 14 or later and <code>bd</code>, the Beads command line tool.</p>
+<header class="page-head black"><div class="wrap"><h1>Documentation</h1><p class="lead">Install Beads Tasks, find your way around the window and learn the shortcuts.</p></div></header>
+<main class="wrap doc"><div class="toc" aria-label="Contents"><a href="#install">Install</a><a href="#start">First run</a><a href="#window">The window</a><a href="#states">States and colours</a><a href="#order">Order and time</a><a href="#search">Search or run</a><a href="#filters">Filters</a><a href="#edit">Edit tasks</a><a href="#create">Create tasks</a><a href="#sprints">Sprints</a><a href="#activity">Activity</a><a href="#settings">Settings</a><a href="#keys">Keyboard shortcuts</a><a href="#privacy">Data and privacy</a><a href="#help">Troubleshooting</a></div>
+<article class="text"><section id="install"><h2>Install</h2>
+<p>You need macOS 14 or later and <code>bd</code>, the Beads command line tool.</p>
 <pre><code>brew install beads
 curl -fsSL https://raw.githubusercontent.com/rzepeckim/beads-tasks/main/scripts/install.sh | sh</code></pre>
-<p>The script downloads the latest release, checks its SHA-256 and copies the app to <code>/Applications</code>. You can also download the zip from <a href="https://github.com/rzepeckim/beads-tasks/releases/latest">Releases</a>. The app is not notarized, so after a browser download open it once, then allow it in System Settings, Privacy &amp; Security, Open Anyway.</p>
-<p>To update, quit the app and run the script again.</p></section><section id="start"><h2>First run</h2><p>Add a folder that contains <code>.beads</code> with <kbd>⌘O</kbd>, or drag it onto the sidebar. Every folder you add stays in the list with its sprints.</p>
-<p>A short tour then points at the real controls, one after another, and lets you try filters, the palette and the Activity window. You can end it at any step and open it again from the Help menu or the command palette.</p></section><section id="window"><h2>The window</h2><img src="assets/main.png" alt="Main window with callouts" loading="lazy"><p>Projects and sprints are on the left, the tasks in the middle and the selected task on the right. The title bar path switches project or sprint.</p>
-<p>The four tiles count queued, running, blocked and finished tasks. Click a tile, or a colour of the bar under them, to list only those; click it again to show everything.</p></section><section id="order"><h2>Order and time</h2><p>A task gets a set order when <code>blocks</code> dependencies link it to other unfinished tasks. The <em>Step</em> column shows its place, such as 2/3, and a lock means an earlier step is not done.</p>
-<p>A running task shows when it started and how long it has taken. Time is wall-clock, idle time included. The Dock badge counts running tasks.</p></section><section id="filters"><h2>Search and filters</h2><p>The search field (<kbd>⌘F</kbd>) narrows the current list. The filter bar above the list is always there: add a filter with <strong>Filter</strong>, <kbd>F</kbd> or <kbd>⇧⌘F</kbd>, then click any part of it to change the column, the condition or the values. Text columns accept regular expressions. Right-clicking a column header works too.</p><img src="assets/filter.png" alt="Filter bar with two filters" loading="lazy"></section><section id="palette"><h2>Command palette</h2><p><kbd>⌘K</kbd> opens the palette. Type a few letters of a task's ID or title to jump to it in any project, or the name of an action.</p>
-<ul><li>Actions of the selected task: status, priority, sprint, type, assignee, estimate, due date, defer, rename, copy formats, delete.</li>
-<li>Related tasks: what blocks it, what it blocks, parent and subtasks.</li>
-<li>Views: filters, sorting, columns, sidebar, details, history.</li>
-<li>Recent tasks and projects.</li></ul>
-<p><kbd>↑</kbd> <kbd>↓</kbd> move, <kbd>Return</kbd> runs, <kbd>Tab</kbd> lists the actions of a task and <kbd>Esc</kbd> closes.</p><img src="assets/palette.png" alt="Command palette" loading="lazy"></section><section id="edit"><h2>Create and edit</h2><p>Every field in the details panel edits in place. <kbd>C</kbd> or the + button creates a task, bug, feature, chore, epic, decision or sprint. Select several tasks to change them together.</p>
-<p><kbd>⌘Z</kbd> undoes changes to task fields. It does not cover comments, new tasks or deletions, so deleting and bulk changes ask first.</p><img src="assets/detail.png" alt="Task details with editable fields and a timeline" loading="lazy"></section><section id="sprints"><h2>Sprints</h2><p>A sprint is a <code>sprint-*</code> label, so it exists as long as at least one task carries it. Create one from the + button and move the selected tasks into it. The sidebar shows how far each sprint has come.</p></section><section id="activity"><h2>Activity</h2><p><kbd>⌘Y</kbd> lists recent changes in all projects, or only the ones made in the app. Double-click a row to open the task.</p></section><section id="settings"><h2>Settings</h2><p><kbd>⌘,</kbd> opens Settings.</p><table><tr><th>Setting</th><th>What it does</th></tr><tr><td>Appearance</td><td>Follows the system, or stays light or dark</td></tr><tr><td>Projects open in</td><td>Queue, all tasks or done</td></tr><tr><td>Progress bar above the list</td><td>Shows or hides the bar</td></tr><tr><td>Highlight tasks in progress</td><td>Marks running rows</td></tr><tr><td>Refresh automatically on changes</td><td>Reloads a project when its data changes</td></tr></table></section><section id="keys"><h2>Keyboard shortcuts</h2><table><tr><th>Keys</th><th>Action</th></tr><tr><td><kbd>⌘K</kbd></td><td>Command palette</td></tr><tr><td><kbd>⌘F</kbd></td><td>Search this list</td></tr><tr><td><kbd>F, ⇧⌘F</kbd></td><td>Add a filter</td></tr><tr><td><kbd>⌘O</kbd></td><td>Add a project</td></tr><tr><td><kbd>C, ⌘N</kbd></td><td>New task</td></tr><tr><td><kbd>S, P</kbd></td><td>Status, priority</td></tr><tr><td><kbd>Return, ⌘E</kbd></td><td>Rename</td></tr><tr><td><kbd>E, ⇧⌘E</kbd></td><td>Edit description</td></tr><tr><td><kbd>Delete</kbd></td><td>Delete</td></tr><tr><td><kbd>⇧⌘Return</kbd></td><td>Mark selection as done</td></tr><tr><td><kbd>⌘C</kbd></td><td>Copy ID and title</td></tr><tr><td><kbd>⇧⌘C</kbd></td><td>Copy IDs</td></tr><tr><td><kbd>⌘Z, ⇧⌘Z</kbd></td><td>Undo, redo</td></tr><tr><td><kbd>⌘R</kbd></td><td>Refresh</td></tr><tr><td><kbd>⌘[, ⌘]</kbd></td><td>Back, forward</td></tr><tr><td><kbd>⌃⌘S</kbd></td><td>Sidebar</td></tr><tr><td><kbd>⌥⌘I</kbd></td><td>Details panel</td></tr><tr><td><kbd>⌘Y</kbd></td><td>Activity</td></tr><tr><td><kbd>⌘,</kbd></td><td>Settings</td></tr></table></section><section id="privacy"><h2>Privacy</h2><p>Reads use <code>bd --readonly</code> and edits run <code>bd --sandbox</code>, so changes stay on your Mac until you run <code>bd dolt push</code>. The app makes no network connections of its own. The activity log is kept in <code>~/Library/Application Support/Beads Tasks</code>.</p></section><section id="help"><h2>Troubleshooting</h2><h3>The app cannot run bd</h3><p>Apps started from Finder get a short PATH. Beads Tasks looks for <code>bd</code> in <code>/opt/homebrew/bin</code>, <code>/usr/local/bin</code>, <code>~/.local/bin</code> and <code>~/go/bin</code>.</p>
-<h3>A project stays empty</h3><p>Check that <code>bd list</code> works in that folder, then press <kbd>⌘R</kbd>.</p>
-<h3>Something else</h3><p><a href="https://github.com/rzepeckim/beads-tasks/issues">Open an issue on GitHub</a>.</p></section></article></main>
+<p>The script downloads the latest release, checks its SHA-256 and copies the app to <code>/Applications</code>. Set <code>BEADS_TASKS_DIR</code> to install it somewhere else.</p>
+<h3>From a browser</h3><p>Download the zip from <a href="https://github.com/rzepeckim/beads-tasks/releases/latest">Releases</a> and move the app to Applications. It is not notarized, so macOS blocks the first launch. Open it once, then go to System Settings, Privacy &amp; Security and choose Open Anyway.</p>
+<h3>Update</h3><p>Quit the app and run the script again. Projects and settings stay.</p></section>
+
+<section id="start"><h2>First run</h2>
+<p>Press <kbd>⌘O</kbd> and choose a folder that contains <code>.beads</code>, or drag the folder onto the sidebar. Repeat for every project.</p>
+<p>A short tour points at the real controls and lets you try them. You can leave it at any step and start it again with Help, Welcome Guide.</p></section>
+
+<section id="window"><h2>The window</h2>
+<figure class="figure "><div class="pic"><img src="assets/guide/window.webp" width="1900" height="884" alt="Main window with eight marked areas"><i style="left:0.6%;top:9.0%;width:17.0%;height:49.7%"><b>1</b></i><i class="up" style="left:42.5%;top:1.3%;width:13.2%;height:6.0%"><b>2</b></i><i class="up" style="left:73.8%;top:1.3%;width:6.8%;height:6.0%"><b>3</b></i><i class="up" style="left:81.1%;top:1.3%;width:14.7%;height:6.0%"><b>4</b></i><i style="left:19.2%;top:9.5%;width:79.8%;height:12.5%"><b>5</b></i><i style="left:19.2%;top:23.9%;width:5.1%;height:3.7%"><b>6</b></i><i style="left:18.8%;top:35.5%;width:80.6%;height:62.8%"><b>7</b></i><i class="up" style="left:96.6%;top:1.3%;width:2.8%;height:6.0%"><b>8</b></i></div><ol><li>Projects and their sprints</li><li>Path. Click the project to leave a sprint</li><li>Activity, and + for a new task or sprint</li><li>Search or run</li><li>Counts by state. Click one to filter</li><li>Add a filter</li><li>Tasks. Double-click a title to rename</li><li>Show or hide the details panel</li></ol></figure>
+<h3>Sidebar</h3>
+<figure class="figure beside small"><div class="pic"><img src="assets/guide/sidebar.webp" width="720" height="930" alt="Sidebar with projects and sprints" loading="lazy"><i style="left:3.8%;top:5.1%;width:92.3%;height:7.7%"><b>1</b></i><i style="left:15.4%;top:13.2%;width:48.4%;height:7.2%"><b>2</b></i><i style="left:15.4%;top:20.9%;width:48.4%;height:7.2%"><b>3</b></i><i style="left:15.4%;top:28.5%;width:48.4%;height:7.2%"><b>4</b></i></div><ol><li>A project and how many tasks are left in it</li><li>Nothing in this sprint has started</li><li>Sprint under way, 2 of 9 tasks done</li><li>Sprint finished</li></ol></figure>
+<p>Right-click a project to show it in Finder, copy its path or remove it from the list. Removing never deletes files.</p></section>
+
+<section id="states"><h2>States and colours</h2>
+<figure class="figure "><div class="pic"><img src="assets/guide/bar.webp" width="1700" height="189" alt="Four tiles above a bar in five colours" loading="lazy"></div></figure>
+<p>The bar shows how the project is divided. Its colours follow the order of the tiles. Point at a colour to see its name, the count and what it means. Click a tile or a colour to list only those tasks, and click the active tile again to list everything.</p>
+<div class="scroll"><table><tr><th>Colour</th><th>State</th><th>Meaning</th></tr><tr><td><i class="dot" style="background:#8e8e93"></i>Grey</td><td>To do</td><td>Free to start</td></tr><tr><td><i class="dot" style="background:#0a84ff"></i>Blue</td><td>In progress</td><td>Somebody works on it</td></tr><tr><td><i class="dot" style="background:#ff9f0a"></i>Orange</td><td>Blocked</td><td>Waits for another task</td></tr><tr><td><i class="dot" style="background:#30d158"></i>Green</td><td>Done</td><td>Closed in bd</td></tr><tr><td><i class="dot" style="background:#bf5af2"></i>Purple</td><td>Deferred</td><td>Put off until later</td></tr></table></div>
+<p>The Queue tile is a view of its own: tasks in progress, tasks in a set order, and everything <code>bd ready</code> lists.</p></section>
+
+<section id="order"><h2>Order and time</h2>
+<figure class="figure "><div class="pic"><img src="assets/guide/order.webp" width="1700" height="625" alt="Task list with steps and locks" loading="lazy"><i style="left:2.1%;top:55.8%;width:5.1%;height:42.4%"><b>1</b></i><i style="left:12.4%;top:66.9%;width:3.4%;height:30.8%"><b>2</b></i><i style="left:1.5%;top:13.4%;width:97.9%;height:20.9%"><b>3</b></i></div><ol><li>Step 2/3 means second of three linked tasks</li><li>Locked until the earlier step is done</li><li>Running tasks stay on top</li></ol></figure>
+<p>A task gets a step when a <code>blocks</code> dependency links it to other unfinished tasks. Tasks without such links have no order, and the app does not invent one. Point at a lock to see which task it waits for.</p>
+<p>Start and Time belong to running tasks and, once closed, show how long the task took. Time runs by the clock, so nights and weekends count.</p></section>
+
+<section id="search"><h2>Search or run</h2>
+<p>One field finds tasks and runs commands. Click it in the toolbar or press <kbd>⌘K</kbd>. Type part of an ID, a title or the name of an action.</p>
+<figure class="figure "><div class="pic"><img src="assets/guide/palette.webp" width="1700" height="1145" alt="Search or run with actions for the selected task" loading="lazy"><i style="left:4.6%;top:4.6%;width:90.9%;height:7.4%"><b>1</b></i><i style="left:4.6%;top:22.4%;width:90.9%;height:6.4%"><b>2</b></i><i style="left:5.6%;top:92.3%;width:12.3%;height:4.0%"><b>3</b></i></div><ol><li>Type here</li><li>Actions for the selected task come first</li><li>Tab opens the actions of the marked task</li></ol></figure>
+<div class="scroll"><table><tr><th>Keys</th><th>In the list</th></tr><tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>Move</td></tr><tr><td><kbd>Return</kbd></td><td>Open the task or run the action</td></tr><tr><td><kbd>Tab</kbd></td><td>Actions of the marked task</td></tr><tr><td><kbd>Esc</kbd></td><td>Close</td></tr></table></div>
+<p>It reaches every project you added. Besides tasks you will find views, filters, sorting, columns, copy formats and the tasks linked to the selected one.</p>
+<h3>Narrow the list</h3>
+<p><kbd>⌘F</kbd> opens the same field with one difference: <kbd>Return</kbd> keeps only matching tasks in the list instead of opening one.</p>
+<figure class="figure "><div class="pic"><img src="assets/guide/find.webp" width="1700" height="588" alt="Search for offline with matching tasks" loading="lazy"><i style="left:4.6%;top:30.8%;width:90.9%;height:12.8%"><b>1</b></i><i style="left:4.6%;top:43.9%;width:90.9%;height:50.0%"><b>2</b></i></div><ol><li>Return narrows the current list</li><li>Or pick a task from any project</li></ol></figure>
+<p>The text then sits in the filter bar until you remove it.</p></section>
+
+<section id="filters"><h2>Filters</h2>
+<figure class="figure "><div class="pic"><img src="assets/guide/filter.webp" width="1700" height="667" alt="Filter bar with two filters" loading="lazy"><i class="up" style="left:2.8%;top:4.9%;width:10.9%;height:9.6%"><b>1</b></i><i class="up" style="left:14.7%;top:4.6%;width:23.6%;height:10.1%"><b>2</b></i><i class="up" style="left:39.2%;top:4.6%;width:46.6%;height:10.1%"><b>3</b></i><i class="up" style="left:86.8%;top:4.9%;width:8.3%;height:9.6%"><b>4</b></i></div><ol><li>Add a filter, also with F</li><li>Click the column, the condition or the value to change it</li><li>Text columns accept regular expressions</li><li>Remove all filters</li></ol></figure>
+<p>All filters apply together. A single filter can hold several values, for example status open or blocked. You can also click a priority or a sprint in the list to filter by it, or right-click a column header.</p>
+<div class="scroll"><table><tr><th>Column</th><th>Conditions</th><th>Examples</th></tr><tr><td>Status, Type, Sprint, Assignee, Labels</td><td>is, is not</td><td>open or blocked</td></tr><tr><td>Priority</td><td>is, is not, &lt;, ≤, &gt;, ≥</td><td>≤ P1</td></tr><tr><td>Step</td><td>is, is not, &lt;, ≤, &gt;, ≥</td><td>1</td></tr><tr><td>Time</td><td>is, is not, &lt;, ≤, &gt;, ≥</td><td>&gt; 2h, &gt; 3d, &lt; 45</td></tr><tr><td>ID, Title</td><td>contains, is, is not, matches regex</td><td>sync|offline</td></tr><tr><td>Started</td><td>contains, &lt;, &gt;, matches regex</td><td>12-24</td></tr></table></div></section>
+
+<section id="edit"><h2>Edit tasks</h2>
+<p>Select a task to see everything about it. Changes are saved as soon as you make them.</p>
+<figure class="figure beside"><div class="pic"><img src="assets/guide/detail.webp" width="1020" height="2206" alt="Details panel of a task" loading="lazy"><i style="left:4.4%;top:0.8%;width:92.3%;height:6.1%"><b>1</b></i><i style="left:4.4%;top:7.8%;width:92.3%;height:24.9%"><b>2</b></i><i style="left:4.4%;top:34.7%;width:92.3%;height:34.2%"><b>3</b></i><i style="left:4.4%;top:69.2%;width:92.3%;height:5.2%"><b>4</b></i><i style="left:4.4%;top:76.7%;width:92.3%;height:22.2%"><b>5</b></i></div><ol><li>ID, copy and delete. Click the title to rename</li><li>Click a value to change it</li><li>Texts, edited with the pencil</li><li>Tasks that wait for this one. Click to open</li><li>Comments and history, with the time between steps</li></ol></figure>
+<h3>Several tasks at once</h3>
+<figure class="figure beside"><div class="pic"><img src="assets/guide/multi.webp" width="1020" height="550" alt="Details panel with two tasks selected" loading="lazy"><i style="left:5.0%;top:18.6%;width:40.8%;height:49.3%"><b>1</b></i><i style="left:5.0%;top:75.7%;width:79.2%;height:20.0%"><b>2</b></i></div><ol><li>Change the whole selection</li><li>The selected tasks</li></ol></figure>
+<p>Select with <kbd>⌘</kbd> or <kbd>⇧</kbd> and a click. The app asks before it changes more than one task; you can switch that off in Settings.</p>
+<h3>Right-click a task</h3><p>The menu holds status, priority, type, sprint, due date and defer, plus Copy as ID, title, Markdown list, full details or a <code>bd show</code> command. You can also drag rows into another app as text.</p>
+<h3>Undo</h3><p><kbd>⌘Z</kbd> reverts changes to fields. Comments, new tasks and deletions cannot be undone, so deleting asks first.</p></section>
+
+<section id="create"><h2>Create tasks</h2>
+<figure class="figure beside"><div class="pic"><img src="assets/site/compose.webp" width="1680" height="1347" alt="New task window" loading="lazy"><i style="left:3.1%;top:11.7%;width:90.8%;height:30.6%"><b>1</b></i><i style="left:7.9%;top:43.8%;width:35.1%;height:21.2%"><b>2</b></i><i style="left:18.0%;top:82.1%;width:15.8%;height:3.9%"><b>3</b></i><i class="up" style="left:84.8%;top:89.8%;width:11.8%;height:5.9%"><b>4</b></i></div><ol><li>Only the title is required</li><li>Type, priority and sprint</li><li>Estimate, dates, parent and dependencies</li><li>Create, or ⌘Return from any field</li></ol></figure>
+<p>Press <kbd>C</kbd> or <kbd>⌘N</kbd>, or open the menu next to + to start with a bug, feature, chore, epic or decision. Dates accept <code>tomorrow</code>, <code>+3d</code> or <code>2027-01-15</code>.</p></section>
+
+<section id="sprints"><h2>Sprints</h2>
+<p>A sprint is a <code>sprint-*</code> label. It exists as long as at least one task has it, so a new sprint starts with a task.</p>
+<figure class="figure beside"><div class="pic"><img src="assets/site/new-sprint.webp" width="1680" height="1527" alt="New sprint window" loading="lazy"><i style="left:3.9%;top:58.7%;width:89.6%;height:5.6%"><b>1</b></i><i style="left:17.9%;top:65.5%;width:35.0%;height:3.8%"><b>2</b></i></div><ol><li>Name of the sprint</li><li>Take the selected tasks along</li></ol></figure>
+<p>To move existing tasks, select them and choose a sprint in the details panel or the right-click menu.</p></section>
+
+<section id="activity"><h2>Activity</h2>
+<figure class="figure "><div class="pic"><img src="assets/guide/activity.webp" width="1700" height="680" alt="Activity window" loading="lazy"><i style="left:1.3%;top:12.1%;width:20.4%;height:6.8%"><b>1</b></i><i style="left:69.5%;top:11.6%;width:29.4%;height:8.0%"><b>2</b></i><i style="left:70.3%;top:30.7%;width:29.0%;height:67.9%"><b>3</b></i></div><ol><li>Everything, or only changes made in this app</li><li>Search the list</li><li>A hand marks changes made in this app</li></ol></figure>
+<p><kbd>⌘Y</kbd> opens it. The newest change is on top and a double-click opens the task.</p></section>
+
+<section id="settings"><h2>Settings</h2>
+<p>Press <kbd>⌘,</kbd>. Every change applies at once.</p>
+<h3>General</h3>
+<figure class="figure pane"><div class="pic"><img src="assets/guide/settings-general.webp" width="1680" height="774" alt="General settings" loading="lazy"></div></figure>
+<div class="scroll"><table><tr><th>Setting</th><th>Effect</th></tr><tr><td>Appearance</td><td>Follow the system, or stay light or dark</td></tr><tr><td>Projects open in</td><td>The view you see after you click a project</td></tr><tr><td>Dock icon</td><td>A badge with the number of running tasks</td></tr><tr><td>Data</td><td>Reload when bd or another tool changes a project</td></tr></table></div>
+<h3>List</h3>
+<figure class="figure pane"><div class="pic"><img src="assets/guide/settings-list.webp" width="1680" height="924" alt="List settings" loading="lazy"></div></figure>
+<div class="scroll"><table><tr><th>Setting</th><th>Effect</th></tr><tr><td>Row height</td><td>Compact, regular or roomy</td></tr><tr><td>Show</td><td>The coloured bar and the blue background of running tasks</td></tr><tr><td>Columns</td><td>Hide the ones you do not need. Title always stays</td></tr></table></div>
+<h3>Editing</h3>
+<figure class="figure pane"><div class="pic"><img src="assets/guide/settings-editing.webp" width="1680" height="570" alt="Editing settings" loading="lazy"></div></figure>
+<div class="scroll"><table><tr><th>Setting</th><th>Effect</th></tr><tr><td>Confirm</td><td>Ask before one change reaches several tasks</td></tr><tr><td>Activity log</td><td>Open the folder with the log of your changes</td></tr></table></div>
+<h3>Advanced</h3>
+<figure class="figure pane"><div class="pic"><img src="assets/guide/settings-advanced.webp" width="1680" height="690" alt="Advanced settings" loading="lazy"></div></figure>
+<div class="scroll"><table><tr><th>Setting</th><th>Effect</th></tr><tr><td>bd command</td><td>Use another copy of bd. The version and path in use are shown below the button</td></tr><tr><td>Restore Defaults</td><td>Reset the settings. Projects stay in the list</td></tr></table></div></section>
+
+<section id="keys"><h2>Keyboard shortcuts</h2>
+<h3>Find and move</h3><div class="scroll"><table><tr><th>Keys</th><th>Action</th></tr><tr><td><kbd>⌘K</kbd></td><td>Search or run</td></tr><tr><td><kbd>⌘F</kbd></td><td>Narrow the list by text</td></tr><tr><td><kbd>F</kbd> <kbd>⇧⌘F</kbd></td><td>Add a filter</td></tr><tr><td><kbd>⌘[</kbd> <kbd>⌘]</kbd></td><td>Back, forward</td></tr><tr><td><kbd>⌘Y</kbd></td><td>Activity</td></tr></table></div>
+<h3>Tasks</h3><div class="scroll"><table><tr><th>Keys</th><th>Action</th></tr><tr><td><kbd>C</kbd> <kbd>⌘N</kbd></td><td>New task</td></tr><tr><td><kbd>Return</kbd> <kbd>⌘E</kbd></td><td>Rename</td></tr><tr><td><kbd>E</kbd> <kbd>⇧⌘E</kbd></td><td>Edit the description</td></tr><tr><td><kbd>S</kbd> <kbd>P</kbd></td><td>Status, priority</td></tr><tr><td><kbd>⇧⌘Return</kbd></td><td>Mark as done</td></tr><tr><td><kbd>Delete</kbd></td><td>Delete</td></tr><tr><td><kbd>⌘C</kbd></td><td>Copy ID and title</td></tr><tr><td><kbd>⇧⌘C</kbd></td><td>Copy IDs</td></tr><tr><td><kbd>⌘Z</kbd> <kbd>⇧⌘Z</kbd></td><td>Undo, redo</td></tr></table></div>
+<h3>Window</h3><div class="scroll"><table><tr><th>Keys</th><th>Action</th></tr><tr><td><kbd>⌘O</kbd></td><td>Add a project</td></tr><tr><td><kbd>⌘R</kbd></td><td>Refresh</td></tr><tr><td><kbd>⌃⌘S</kbd></td><td>Sidebar</td></tr><tr><td><kbd>⌥⌘I</kbd></td><td>Details panel</td></tr><tr><td><kbd>⌘,</kbd></td><td>Settings</td></tr><tr><td><kbd>⌘?</kbd></td><td>This page</td></tr></table></div>
+<p>Shortcuts without a modifier work while the list is active.</p></section>
+
+<section id="privacy"><h2>Data and privacy</h2>
+<p>The app never opens the Beads database itself. It reads with <code>bd --readonly</code> and writes with <code>bd --sandbox</code>, so changes stay on your Mac until you run <code>bd dolt push</code>. It makes no network connections of its own.</p>
+<p>The log of your changes is <code>~/Library/Application Support/Beads Tasks/activity.jsonl</code>. The app trims it by itself.</p>
+<h3>Uninstall</h3><p>Quit the app and delete it from Applications, then delete the folder above. Your projects are not touched.</p></section>
+
+<section id="help"><h2>Troubleshooting</h2>
+<h3>The app cannot find bd</h3><p>Apps started from Finder do not see your shell’s PATH. Beads Tasks looks in <code>/opt/homebrew/bin</code>, <code>/usr/local/bin</code>, <code>~/.local/bin</code> and <code>~/go/bin</code>. If yours is elsewhere, choose it in Settings, Advanced.</p>
+<h3>A project stays empty</h3><p>Check that <code>bd list</code> works in that folder, then press <kbd>⌘R</kbd>. If the list has filters, use Clear in the filter bar.</p>
+<h3>A change is missing</h3><p>Check that Settings, General, Data is on. Without it the list reloads only when you refresh.</p>
+<h3>Something else</h3><p>Choose Help, Report a Problem, or <a href="https://github.com/rzepeckim/beads-tasks/issues">open an issue on GitHub</a>. Include the version of bd from Settings, Advanced.</p></section></article></main>
 
 <footer class="mist"><div class="wrap">
   <span>MIT License. Beads Tasks is an independent project and is not affiliated with the Beads authors. Screenshots use invented demo data.</span>
@@ -53,6 +135,14 @@ const spy = () => {
 };
 addEventListener("scroll", spy, { passive: true });
 spy();
+// Pointing pairs a legend line with its frame, in both directions.
+document.querySelectorAll(".figure").forEach(figure => {
+  const frames = [...figure.querySelectorAll(".pic i")], lines = [...figure.querySelectorAll("li")];
+  lines.forEach((line, i) => [line, frames[i]].forEach(part => {
+    part.addEventListener("pointerenter", () => { figure.classList.add("picking"); line.classList.add("on"); frames[i].classList.add("on"); });
+    part.addEventListener("pointerleave", () => { figure.classList.remove("picking"); line.classList.remove("on"); frames[i].classList.remove("on"); });
+  }));
+});
 </script>
 <script src="nav.js"></script>
 </body>

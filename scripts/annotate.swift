@@ -11,11 +11,12 @@ struct Note {
 
 let notes: [String: [Note]] = [
     "main": [
-        Note(text: "Path: click to go back", label: CGPoint(x: 1130, y: 232), target: CGPoint(x: 975, y: 66)),
-        Note(text: "New task, bug or sprint", label: CGPoint(x: 1330, y: 320), target: CGPoint(x: 1372, y: 70)),
-        Note(text: "Click a tile or a colour to filter", label: CGPoint(x: 1300, y: 480), target: CGPoint(x: 1320, y: 196)),
-        Note(text: "Running work stays on top", label: CGPoint(x: 1780, y: 540), target: CGPoint(x: 1895, y: 383)),
-        Note(text: "Locked until earlier steps are done", label: CGPoint(x: 1300, y: 664), target: CGPoint(x: 1070, y: 585)),
+        Note(text: "Click a tile or a colour to filter", label: CGPoint(x: 700, y: 246), target: CGPoint(x: 650, y: 200)),
+        Note(text: "Path: click to go back", label: CGPoint(x: 1045, y: 246), target: CGPoint(x: 1000, y: 66)),
+        Note(text: "New task, bug or sprint", label: CGPoint(x: 1375, y: 246), target: CGPoint(x: 1568, y: 66)),
+        Note(text: "Find a task or run an action", label: CGPoint(x: 1770, y: 246), target: CGPoint(x: 1760, y: 66)),
+        Note(text: "Running work stays on top", label: CGPoint(x: 1350, y: 489), target: CGPoint(x: 1890, y: 440)),
+        Note(text: "Locked until earlier steps are done", label: CGPoint(x: 1340, y: 684), target: CGPoint(x: 1070, y: 642)),
         Note(text: "Sprints and their progress", label: CGPoint(x: 180, y: 640), target: CGPoint(x: 160, y: 545)),
     ],
     "filter": [
@@ -24,12 +25,12 @@ let notes: [String: [Note]] = [
         Note(text: "Text, numbers or regular expressions", label: CGPoint(x: 1450, y: 612), target: CGPoint(x: 1010, y: 260)),
     ],
     "detail": [
-        Note(text: "Edit any field in place", label: CGPoint(x: 1190, y: 880), target: CGPoint(x: 1500, y: 390)),
+        Note(text: "Edit any field in place", label: CGPoint(x: 1190, y: 706), target: CGPoint(x: 1500, y: 390)),
         Note(text: "What this task blocks", label: CGPoint(x: 1210, y: 940), target: CGPoint(x: 1500, y: 915)),
         Note(text: "Time between every step", label: CGPoint(x: 1210, y: 1105), target: CGPoint(x: 1505, y: 1105)),
     ],
     "multi": [
-        Note(text: "Change several tasks at once", label: CGPoint(x: 1260, y: 890), target: CGPoint(x: 1200, y: 780)),
+        Note(text: "Change several tasks at once", label: CGPoint(x: 1700, y: 440), target: CGPoint(x: 1600, y: 365)),
     ],
     "light": [],
     "detail-light": [],
@@ -39,8 +40,8 @@ let notes: [String: [Note]] = [
 
 // The part of each picture worth showing, in the same 2000 point wide space.
 let crops: [String: CGRect] = [
-    "main": CGRect(x: 0, y: 0, width: 2000, height: 877),
-    "light": CGRect(x: 0, y: 0, width: 2000, height: 877),
+    "main": CGRect(x: 0, y: 0, width: 2000, height: 930),
+    "light": CGRect(x: 0, y: 0, width: 2000, height: 930),
     "sprint": CGRect(x: 0, y: 0, width: 2000, height: 1125),
     "multi": CGRect(x: 364, y: 0, width: 1636, height: 940),
     "filter": CGRect(x: 364, y: 0, width: 1636, height: 660),
@@ -52,7 +53,7 @@ let crops: [String: CGRect] = [
 ]
 
 // Sheets are saved on their own; put them back over their window.
-let sheets = ["compose", "compose-more", "new-sprint", "palette"]
+let sheets = ["compose", "compose-more", "new-sprint", "palette", "find"]
 
 let arguments = CommandLine.arguments
 guard arguments.count == 3 else {

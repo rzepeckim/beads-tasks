@@ -13,7 +13,7 @@ AppKit and Rust. No web view, no account, no server.
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-black)
 
-[**Download**](https://github.com/rzepeckim/beads-tasks/releases/latest) · [Website](https://rzepeckim.github.io/beads-tasks/) · [Install](#install) · [Shortcuts](#keyboard-shortcuts) · [Contributing](CONTRIBUTING.md)
+[**Download**](https://github.com/rzepeckim/beads-tasks/releases/latest) · [Website](https://rzepeckim.github.io/beads-tasks/) · [Documentation](https://rzepeckim.github.io/beads-tasks/guide.html) · [Install](#install) · [Shortcuts](#keyboard-shortcuts) · [Contributing](CONTRIBUTING.md)
 
 <img src="docs/assets/main.png" alt="Main window with callouts">
 
@@ -39,7 +39,7 @@ Every field edits in place, blockers are listed, and the timeline shows the time
 
 ### Filter by state
 
-One click on a tile (queue, in progress, blocked, done) or on a colour of the progress bar shows those tasks. The bar also reaches the to-do and deferred ones, and a second click on the active tile shows everything.
+One click on a tile (queue, in progress, blocked, done) or on a colour of the bar shows those tasks. The colours follow the order of the tiles, and pointing at one tells you what it is and how many tasks it holds. A second click on the active tile shows everything.
 
 ### Filter bar
 
@@ -47,11 +47,11 @@ The bar above the list is always there. Add a filter with **Filter** or <kbd>F</
 
 <img src="docs/assets/filter.png" alt="Column filters">
 
-### Command palette
+### Search or run
 
-<kbd>⌘K</kbd> jumps to a task of any project by ID or title and runs what you would otherwise look for in menus: status, priority, sprint, assignee, estimate, due date, copy formats, views and more. <kbd>Tab</kbd> on a task lists its actions.
+One field in the toolbar. <kbd>⌘K</kbd> finds a task of any project by ID or title and runs what you would otherwise look for in menus: status, priority, sprint, assignee, estimate, due date, copy formats, views and more. <kbd>Tab</kbd> on a task lists its actions, and <kbd>⌘F</kbd> narrows the current list to the text you type.
 
-<img src="docs/assets/palette.png" alt="Command palette">
+<img src="docs/assets/palette.png" alt="Search or run">
 
 ### Create tasks and sprints
 
@@ -77,6 +77,8 @@ The Activity window lists recent changes in all projects, or only the ones made 
 |:---:|:---:|
 | <img src="docs/assets/light.png" alt="Light appearance"> | <img src="docs/assets/sprint.png" alt="All tasks of a project"> |
 
+Settings (<kbd>⌘,</kbd>) cover appearance, the start view, row height, columns, the Dock badge, confirmations and which `bd` to use. The [documentation](https://rzepeckim.github.io/beads-tasks/guide.html#settings) shows every option.
+
 Also: a guided tour of the window on first launch, back and forward between tasks, a clickable project › sprint path, a numbered queue that follows dependencies, drag and drop, undo, native confirmations before destructive changes, a Dock badge and a column picker.
 
 ## Install
@@ -98,9 +100,9 @@ Then add a project folder that contains `.beads` with ⌘O, or drag it onto the 
 
 | Keys | Action |
 |---|---|
-| ⌘K | Command palette |
+| ⌘K | Search or run |
 | ⌘O / ⌘N / ⌘R | Add project, new task, refresh |
-| ⌘F | Search this list |
+| ⌘F | Narrow the list by text |
 | F, ⇧⌘F | Add a filter |
 | ⌘[ / ⌘] | Back, forward |
 | ⌘Y | Activity window |
@@ -128,6 +130,7 @@ BEADS_PROJECT=<dir> cargo test loads_real -- --ignored --nocapture   # reads a r
 BEADS_SCRATCH=<dir> cargo test edits_and_undo -- --ignored           # writes to a throwaway project
 scripts/try-demo.sh     # separate app with invented demo projects
 scripts/screenshots.sh && swift scripts/annotate.swift target/screenshots docs/assets
+scripts/site-images.sh  # pictures of the website, needs cwebp
 ```
 
 ## Related projects
