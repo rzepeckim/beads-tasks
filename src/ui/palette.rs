@@ -5,7 +5,7 @@ use super::actions::{FORMATS, Format};
 use super::{Controller, choices, widgets, with_controller};
 use crate::filter::Column;
 use crate::model::{Filter, Issue, Snapshot};
-use crate::search;
+use crate::{edit, search, time};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool, ProtocolObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
@@ -14,8 +14,10 @@ use objc2_foundation::*;
 use std::cell::{Cell, OnceCell, RefCell};
 use std::path::PathBuf;
 
-const WIDTH: f64 = 640.0;
-const HEIGHT: f64 = 440.0;
+const WIDTH: f64 = 520.0;
+const HEIGHT: f64 = 460.0;
+/// Seconds it takes to grow out of the toolbar field.
+const GROWTH: f64 = 0.16;
 const LIMIT: usize = 60;
 const RECENT: usize = 5;
 
@@ -30,14 +32,16 @@ enum Group {
     Estimate,
     Due,
     Defer,
+    Labels,
 }
 
-const GROUPS: [(Group, &str, &str); 8] = [
+const GROUPS: [(Group, &str, &str); 9] = [
     (Group::Status, "Change status", "circle.lefthalf.filled"),
     (Group::Priority, "Set priority", "chevron.up.2"),
     (Group::Sprint, "Move to sprint", "flag"),
     (Group::Type, "Change type", "tag"),
     (Group::Assignee, "Assign", "person"),
+    (Group::Labels, "Change labels", "number"),
     (Group::Estimate, "Set estimate", "timer"),
     (Group::Due, "Set due date", "calendar"),
     (Group::Defer, "Defer", "moon.zzz"),
@@ -63,6 +67,9 @@ enum Action {
     /// Sorts by a column, or restores the sections.
     Sort(Option<String>),
     ToggleColumn(String),
+    Comment,
+    Appearance(isize),
+    RowHeight(isize),
 }
 
 #[derive(Clone)]
@@ -74,6 +81,8 @@ struct Entry {
     action: Action,
     /// Listed only once something is typed.
     typed_only: bool,
+    /// Made from the typed text and dropped with it.
+    made: bool,
 }
 
 impl Entry {
@@ -90,6 +99,7 @@ impl Entry {
             icon: Some((icon, NSColor::secondaryLabelColor())),
             action,
             typed_only: false,
+            made: false,
         }
     }
 
@@ -119,6 +129,7 @@ struct Content {
 
 struct Views {
     panel: Retained<NSPanel>,
+    height: Retained<NSLayoutConstraint>,
     field: Retained<NSTextField>,
     table: Retained<NSTableView>,
 }
@@ -129,6 +140,8 @@ pub struct Ivars {
     content: RefCell<Content>,
     /// Opened with Find: narrowing the list is the first choice.
     finding: Cell<bool>,
+    /// There is a list the typed text can narrow.
+    listed: Cell<bool>,
 }
 
 define_class!(
@@ -227,20 +240,25 @@ define_class!(
 
         #[unsafe(method(tableView:shouldSelectRow:))]
         fn selectable(&self, _: &NSTableView, row: isize) -> bool {
-            matches!(
-                self.ivars().content.borrow().lines.get(row as usize),
-                Some(Line::Item(_))
-            )
+            self.is_item(row)
         }
     }
 
     impl Palette {
         #[unsafe(method(clicked:))]
         fn clicked(&self, _: Option<&AnyObject>) {
-            let row = self.views().table.clickedRow();
-            if row >= 0 {
+            // A click on a heading must not run what was selected before.
+            if self.is_item(self.views().table.clickedRow()) {
                 self.activate();
             }
+        }
+
+        /// The pointer moves the selection, as in a menu.
+        #[unsafe(method(mouseMoved:))]
+        fn hovered(&self, event: &NSEvent) {
+            let table = &self.views().table;
+            let at = table.convertPoint_fromView(event.locationInWindow(), None);
+            self.hover(table.rowAtPoint(at));
         }
     }
 );
@@ -257,6 +275,20 @@ impl Palette {
         self.ivars().views.get().expect("built on creation")
     }
 
+    fn is_item(&self, row: isize) -> bool {
+        let content = self.ivars().content.borrow();
+        let line = usize::try_from(row).ok().and_then(|r| content.lines.get(r));
+        matches!(line, Some(Line::Item(_)))
+    }
+
+    pub fn hover(&self, row: isize) {
+        let table = &self.views().table;
+        if self.is_item(row) && table.selectedRow() != row {
+            let row = NSIndexSet::indexSetWithIndex(row as usize);
+            table.selectRowIndexes_byExtendingSelection(&row, false);
+        }
+    }
+
     fn build(&self) {
         let mtm = self.mtm();
         let frame = NSRect::new(NSPoint::ZERO, NSSize::new(WIDTH, HEIGHT));
@@ -271,12 +303,17 @@ impl Palette {
         panel.setTitlebarAppearsTransparent(true);
         panel.setTitleVisibility(NSWindowTitleVisibility::Hidden);
         panel.setFloatingPanel(true);
-        panel.setAnimationBehavior(NSWindowAnimationBehavior::UtilityWindow);
+        panel.setAnimationBehavior(NSWindowAnimationBehavior::None);
         panel.setDelegate(Some(ProtocolObject::from_ref(self)));
 
         let background = NSVisualEffectView::initWithFrame(NSVisualEffectView::alloc(mtm), frame);
         background.setMaterial(NSVisualEffectMaterial::Popover);
         background.setState(NSVisualEffectState::Active);
+        // Keeps its size while the panel around it grows.
+        let content = NSView::new(mtm);
+        content.setTranslatesAutoresizingMaskIntoConstraints(false);
+        background.addSubview(&content);
+        let height = content.heightAnchor().constraintEqualToConstant(HEIGHT);
 
         let glass = NSImageView::new(mtm);
         glass.setImage(widgets::symbol("magnifyingglass").as_deref());
@@ -286,7 +323,7 @@ impl Palette {
         field.setBordered(false);
         field.setDrawsBackground(false);
         field.setFocusRingType(NSFocusRingType::None);
-        field.setFont(Some(&NSFont::systemFontOfSize(20.0)));
+        field.setFont(Some(&NSFont::systemFontOfSize(15.0)));
         unsafe { field.setDelegate(Some(ProtocolObject::from_ref(self))) };
 
         let line = NSBox::new(mtm);
@@ -311,6 +348,18 @@ impl Palette {
             table.setTarget(Some(self));
             table.setAction(Some(sel!(clicked:)));
         }
+        let area = unsafe {
+            NSTrackingArea::initWithRect_options_owner_userInfo(
+                <NSTrackingArea as objc2::AnyThread>::alloc(),
+                NSRect::ZERO,
+                NSTrackingAreaOptions::MouseMoved
+                    | NSTrackingAreaOptions::ActiveAlways
+                    | NSTrackingAreaOptions::InVisibleRect,
+                Some(self),
+                None,
+            )
+        };
+        table.addTrackingArea(&area);
         let scroll = NSScrollView::new(mtm);
         scroll.setDrawsBackground(false);
         scroll.setHasVerticalScroller(true);
@@ -323,51 +372,60 @@ impl Palette {
         let parts: [&NSView; 5] = [&glass, &field, &line, &scroll, &hint];
         for part in parts {
             part.setTranslatesAutoresizingMaskIntoConstraints(false);
-            background.addSubview(part);
+            content.addSubview(part);
         }
         widgets::pin(&[
+            content
+                .topAnchor()
+                .constraintEqualToAnchor(&background.topAnchor()),
+            content
+                .leadingAnchor()
+                .constraintEqualToAnchor(&background.leadingAnchor()),
+            content.widthAnchor().constraintEqualToConstant(WIDTH),
+            height.clone(),
             glass
                 .leadingAnchor()
-                .constraintEqualToAnchor_constant(&background.leadingAnchor(), 18.0),
-            glass.widthAnchor().constraintEqualToConstant(18.0),
+                .constraintEqualToAnchor_constant(&content.leadingAnchor(), 14.0),
+            glass.widthAnchor().constraintEqualToConstant(16.0),
             glass
                 .centerYAnchor()
                 .constraintEqualToAnchor(&field.centerYAnchor()),
             field
                 .topAnchor()
-                .constraintEqualToAnchor_constant(&background.topAnchor(), 14.0),
+                .constraintEqualToAnchor_constant(&content.topAnchor(), 11.0),
             field
                 .leadingAnchor()
-                .constraintEqualToAnchor_constant(&glass.trailingAnchor(), 10.0),
+                .constraintEqualToAnchor_constant(&glass.trailingAnchor(), 8.0),
             field
                 .trailingAnchor()
-                .constraintEqualToAnchor_constant(&background.trailingAnchor(), -18.0),
+                .constraintEqualToAnchor_constant(&content.trailingAnchor(), -18.0),
             line.topAnchor()
-                .constraintEqualToAnchor_constant(&field.bottomAnchor(), 12.0),
+                .constraintEqualToAnchor_constant(&field.bottomAnchor(), 10.0),
             line.leadingAnchor()
-                .constraintEqualToAnchor(&background.leadingAnchor()),
+                .constraintEqualToAnchor(&content.leadingAnchor()),
             line.trailingAnchor()
-                .constraintEqualToAnchor(&background.trailingAnchor()),
+                .constraintEqualToAnchor(&content.trailingAnchor()),
             scroll
                 .topAnchor()
                 .constraintEqualToAnchor(&line.bottomAnchor()),
             scroll
                 .leadingAnchor()
-                .constraintEqualToAnchor(&background.leadingAnchor()),
+                .constraintEqualToAnchor(&content.leadingAnchor()),
             scroll
                 .trailingAnchor()
-                .constraintEqualToAnchor(&background.trailingAnchor()),
+                .constraintEqualToAnchor(&content.trailingAnchor()),
             scroll
                 .bottomAnchor()
                 .constraintEqualToAnchor_constant(&hint.topAnchor(), -8.0),
             hint.leadingAnchor()
-                .constraintEqualToAnchor_constant(&background.leadingAnchor(), 18.0),
+                .constraintEqualToAnchor_constant(&content.leadingAnchor(), 18.0),
             hint.bottomAnchor()
-                .constraintEqualToAnchor_constant(&background.bottomAnchor(), -10.0),
+                .constraintEqualToAnchor_constant(&content.bottomAnchor(), -10.0),
         ]);
         panel.setContentView(Some(&background));
         let views = Views {
             panel,
+            height,
             field,
             table,
         };
@@ -381,31 +439,48 @@ impl Palette {
     }
 
     #[cfg(debug_assertions)]
+    pub fn row(&self) -> isize {
+        self.views().table.selectedRow()
+    }
+
+    #[cfg(debug_assertions)]
     pub fn window(&self) -> &NSWindow {
         &self.views().panel
     }
 
-    /// Opens over `parent`, or closes when already open.
+    /// Grows out of the toolbar field, or closes when already open.
     /// `find` starts with a text to narrow the list to, `None` with any search.
-    pub fn toggle(&self, controller: &Controller, parent: &NSWindow, find: Option<&str>) {
+    pub fn toggle(&self, controller: &Controller, find: Option<&str>) {
         let views = self.views();
         if views.panel.isVisible() {
             self.close();
             return;
         }
         self.ivars().finding.set(find.is_some());
-        self.reset(controller.palette_entries(), None);
+        self.first_page(controller);
         if let Some(text) = find.filter(|t| !t.is_empty()) {
             views.field.setStringValue(&NSString::from_str(text));
             self.refresh();
         }
-        let frame = parent.frame();
-        views.panel.setFrameTopLeftPoint(NSPoint::new(
-            frame.origin.x + (frame.size.width - WIDTH) / 2.0,
-            frame.origin.y + frame.size.height - 110.0,
-        ));
+        let (from, to) = controller.palette_frames();
+        views.height.setConstant(to.size.height);
+        let still = NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion();
+        let start = from.filter(|_| !still).unwrap_or(to);
+        views.panel.setFrame_display(start, true);
         views.panel.makeKeyAndOrderFront(None);
         views.panel.makeFirstResponder(Some(&views.field));
+        if start != to {
+            NSAnimationContext::beginGrouping();
+            NSAnimationContext::currentContext().setDuration(GROWTH);
+            views.panel.animator().setFrame_display(to, true);
+            NSAnimationContext::endGrouping();
+        }
+    }
+
+    /// Everything there is to find and to do at this moment.
+    fn first_page(&self, controller: &Controller) {
+        self.ivars().listed.set(!controller.on_overview());
+        self.reset(controller.palette_entries(), None);
     }
 
     fn close(&self) {
@@ -445,7 +520,8 @@ impl Palette {
                 page,
             } = &mut *content;
             lines.clear();
-            entries.retain(|e| !matches!(e.action, Action::Narrow(_)));
+            entries.retain(|e| !e.made);
+            let narrows = page.is_none() && self.ivars().listed.get();
             let typed = query.trim();
             if query.trim().is_empty() {
                 let mut group = "";
@@ -468,7 +544,8 @@ impl Palette {
                         _ => format!("{} {}", e.title, e.detail),
                     })
                     .collect();
-                if page.is_none() {
+                let found = page.and_then(|page| suggestion(page, typed, entries));
+                if narrows || found.is_some() {
                     lines.push(Line::Item(entries.len()));
                 }
                 lines.extend(
@@ -476,22 +553,32 @@ impl Palette {
                         .into_iter()
                         .map(Line::Item),
                 );
-                if page.is_none() {
-                    entries.push(Entry::new(
+                let narrow = narrows.then(|| {
+                    Entry::new(
                         "",
                         format!("Show only tasks with “{typed}”"),
                         "line.3.horizontal.decrease",
                         Action::Narrow(typed.to_string()),
-                    ));
-                }
+                    )
+                });
+                entries.extend(narrow.or(found).map(|entry| Entry {
+                    made: true,
+                    ..entry
+                }));
             }
         }
         self.views().table.reloadData();
-        // The first line narrows the list; a plain search starts at its best match.
+        // The first line uses the typed text itself; what was found comes before it.
         let results = self.ivars().content.borrow().lines.len();
         let skip = !query.trim().is_empty() && !self.ivars().finding.get();
-        let on_page = self.ivars().content.borrow().page.is_some();
-        self.select_from(isize::from(skip && !on_page && results > 1), 1);
+        let first = {
+            let content = self.ivars().content.borrow();
+            match content.lines.first() {
+                Some(Line::Item(index)) => content.entries[*index].made,
+                _ => false,
+            }
+        };
+        self.select_from(isize::from(skip && first && results > 1), 1);
     }
 
     /// Selects the first item at `row` or beyond, going `direction`.
@@ -532,7 +619,7 @@ impl Palette {
         if self.ivars().content.borrow().page.is_none() {
             return false;
         }
-        with_controller(|c| self.reset(c.palette_entries(), None));
+        with_controller(|c| self.first_page(c));
         true
     }
 
@@ -541,7 +628,7 @@ impl Palette {
         match self.selected() {
             Some(Action::Open(project, id)) => with_controller(|c| {
                 c.open_in(&project, &id);
-                self.reset(c.palette_entries(), None);
+                self.first_page(c);
             }),
             Some(Action::Page(group)) => with_controller(|c| {
                 self.reset(c.palette_values(group), Some(group));
@@ -622,10 +709,85 @@ impl Palette {
     }
 }
 
+/// What the typed text means on a page, unless the list already has it.
+fn suggestion(page: Group, typed: &str, entries: &[Entry]) -> Option<Entry> {
+    if entries.iter().any(|e| e.title.eq_ignore_ascii_case(typed)) {
+        return None;
+    }
+    let (title, icon, command) = match page {
+        Group::Assignee => (
+            format!("Assign to “{typed}”"),
+            "person.badge.plus",
+            format!("assignee={typed}"),
+        ),
+        Group::Sprint => {
+            let name = typed.to_lowercase().replace(char::is_whitespace, "-");
+            let name = name.trim_start_matches("sprint-");
+            (
+                format!("New sprint “{name}”"),
+                "flag",
+                format!("sprint=sprint-{name}"),
+            )
+        }
+        Group::Labels => (
+            format!("Add label “{typed}”"),
+            "number",
+            format!("label={typed}"),
+        ),
+        Group::Estimate => {
+            let minutes = time::parse_work(typed)?;
+            (
+                time::duration(minutes * 60),
+                "timer",
+                format!("estimate={minutes}"),
+            )
+        }
+        Group::Due | Group::Defer => {
+            let day = time::parse_day(typed)?;
+            let date = day
+                .parse()
+                .map_or_else(|_| day.clone(), super::dialogs::days_ahead);
+            let key = if page == Group::Due { "due" } else { "defer" };
+            (date, "calendar", format!("{key}={day}"))
+        }
+        Group::Status | Group::Priority | Group::Type => return None,
+    };
+    Some(Entry::new("", title, icon, Action::Command(command)))
+}
+
 impl Controller {
     pub(super) fn show_palette(&self) {
-        let palette = self.palette();
-        palette.toggle(self, &self.ui().window, None);
+        self.palette().toggle(self, None);
+    }
+
+    /// The toolbar field on the screen, and the panel that unfolds from it.
+    /// Without the field the panel takes the same corner of the window.
+    pub(super) fn palette_frames(&self) -> (Option<NSRect>, NSRect) {
+        let ui = self.ui();
+        let field = unsafe { ui.search.superview() }
+            .filter(|holder| !holder.isHiddenOrHasHiddenAncestor())
+            .and_then(|holder| {
+                let place = holder.convertRect_toView(holder.bounds(), None);
+                Some(holder.window()?.convertRectToScreen(place))
+            });
+        let window = ui.window.frame();
+        let right = window.origin.x + window.size.width;
+        let top = window.origin.y + window.size.height;
+        let (mut right, top) = match field {
+            Some(field) => (
+                field.origin.x + field.size.width,
+                field.origin.y + field.size.height,
+            ),
+            None => (right - 12.0, top - 12.0),
+        };
+        let mut height = HEIGHT;
+        if let Some(screen) = ui.window.screen() {
+            let visible = screen.visibleFrame();
+            right = right.max(visible.origin.x + WIDTH);
+            height = height.min(top - visible.origin.y).max(200.0);
+        }
+        let origin = NSPoint::new(right - WIDTH, top - height);
+        (field, NSRect::new(origin, NSSize::new(WIDTH, height)))
     }
 
     /// The same window, ready to narrow the list.
@@ -635,7 +797,7 @@ impl Controller {
             return self.show_palette();
         }
         let text = self.ivars().state.borrow().search.clone();
-        self.palette().toggle(self, &self.ui().window, Some(&text));
+        self.palette().toggle(self, Some(&text));
     }
 
     pub(super) fn palette(&self) -> Retained<Palette> {
@@ -704,14 +866,39 @@ impl Controller {
             }
             drop(state);
             if picked.len() == 1 {
-                for (title, icon, action) in [
-                    ("Edit title", "pencil", sel!(renameTask:)),
-                    ("Edit description", "doc.text", sel!(editDescription:)),
-                ] {
+                if self.on_overview() {
                     list.push(
-                        Entry::new(group, title, icon, Action::Send(action)).detail(what.clone()),
+                        Entry::new(
+                            group,
+                            "Open in its project",
+                            "arrow.up.forward.square",
+                            Action::Send(sel!(openLine:)),
+                        )
+                        .detail("↩"),
                     );
                 }
+                list.push(
+                    Entry::new(
+                        group,
+                        "Edit title",
+                        "pencil",
+                        Action::Send(sel!(renameTask:)),
+                    )
+                    .detail(what.clone()),
+                );
+                for text in edit::Text::ALL {
+                    let title = format!("Edit {}", text.title().to_lowercase());
+                    let entry = command(&title, "doc.text", &format!("edit={}", text.flag()));
+                    list.push(if text == edit::Text::Description {
+                        entry
+                    } else {
+                        entry.typed()
+                    });
+                }
+                list.push(
+                    Entry::new(group, "Write a comment", "text.bubble", Action::Comment)
+                        .detail(what.clone()),
+                );
             }
             for (format, title) in FORMATS {
                 let entry = Entry::new(group, title, "doc.on.doc", Action::Copy(format))
@@ -738,16 +925,20 @@ impl Controller {
         }
 
         let go = "Commands";
-        list.push(Entry::new(go, "New task", "plus", Action::New("task")).detail("⌘N"));
-        list.push(Entry::new(
-            go,
-            "New sprint",
-            "flag.badge.ellipsis",
-            Action::New("sprint"),
-        ));
+        let loaded = self.ivars().state.borrow().snapshot().is_some();
+        if loaded {
+            list.push(Entry::new(go, "New task", "plus", Action::New("task")).detail("⌘N"));
+            list.push(Entry::new(
+                go,
+                "New sprint",
+                "flag.badge.ellipsis",
+                Action::New("sprint"),
+            ));
+        }
         // Filters, sorting and columns belong to the list of a project.
-        let overview = self.on_overview();
-        for filter in Filter::ALL.into_iter().filter(|_| !overview) {
+        let overview = self.on_overview() || !loaded;
+        let shown = self.filter();
+        for filter in Filter::ALL.into_iter().filter(|&f| !overview && f != shown) {
             list.push(Entry::new(
                 go,
                 format!("Show {}", filter.title()),
@@ -779,16 +970,22 @@ impl Controller {
                 Action::Filter("clear".into()),
             ));
         }
+        let switch = |pane, name| {
+            let hidden = self.pane(pane).is_some_and(|p| p.isCollapsed());
+            format!("{} {name}", if hidden { "Show" } else { "Hide" })
+        };
+        let sidebar = switch(0, "sidebar");
+        let details = switch(super::DETAILS, "details");
         for (title, keys, icon, action) in [
             ("Overview", "⌘1", "square.grid.2x2", sel!(showOverview:)),
             (
-                "Toggle sidebar",
+                sidebar.as_str(),
                 "⌃⌘S",
                 "sidebar.left",
                 sel!(switchSidebar:),
             ),
             (
-                "Toggle details",
+                details.as_str(),
                 "⌥⌘I",
                 "sidebar.right",
                 sel!(switchDetails:),
@@ -813,8 +1010,34 @@ impl Controller {
             ),
             ("Settings…", "", "gearshape", sel!(showSettings:)),
             ("Welcome guide", "", "questionmark.circle", sel!(showGuide:)),
+            ("Documentation", "⌘?", "book", sel!(openHelp:)),
+            ("Release notes", "", "sparkles", sel!(openReleaseNotes:)),
+            (
+                "Report a problem…",
+                "",
+                "exclamationmark.bubble",
+                sel!(reportProblem:),
+            ),
         ] {
-            list.push(Entry::new(go, title, icon, Action::Send(action)).detail(keys));
+            let here = action == sel!(showOverview:) && self.on_overview();
+            if self.has_effect(action) && !here {
+                list.push(Entry::new(go, title, icon, Action::Send(action)).detail(keys));
+            }
+        }
+        let settings = self.settings();
+        for (value, name) in ["system", "light", "dark"].into_iter().enumerate() {
+            if value as isize != settings.appearance {
+                let action = Action::Appearance(value as isize);
+                let title = format!("Appearance: {name}");
+                list.push(Entry::new("View", title, "circle.lefthalf.filled", action).typed());
+            }
+        }
+        for (value, (name, _)) in super::settings::ROW_HEIGHTS.into_iter().enumerate() {
+            if value as isize != settings.rows {
+                let title = format!("Row height: {}", name.to_lowercase());
+                let action = Action::RowHeight(value as isize);
+                list.push(Entry::new("View", title, "arrow.up.and.down", action).typed());
+            }
         }
 
         for (title, icon, action) in [
@@ -1002,6 +1225,23 @@ impl Controller {
             [id] => snapshot.get(id),
             _ => None,
         };
+        if group == Group::Labels {
+            let picked: Vec<&Issue> = state
+                .picked
+                .iter()
+                .filter_map(|i| snapshot.get(i))
+                .collect();
+            return Column::Labels
+                .values(snapshot)
+                .into_iter()
+                .map(|label| {
+                    let on = picked.iter().all(|i| i.labels.contains(&label));
+                    let command = Action::Command(format!("label={label}"));
+                    let icon = if on { "checkmark" } else { "number" };
+                    Entry::new("Change labels", label, icon, command)
+                })
+                .collect();
+        }
         if group == Group::Assignee {
             let mut names = Column::Assignee.values(snapshot);
             names.push(String::new());
@@ -1033,7 +1273,7 @@ impl Controller {
             }
             Group::Due => choices::dates("due", ""),
             Group::Defer => choices::dates("defer", ""),
-            Group::Assignee => Vec::new(),
+            Group::Assignee | Group::Labels => Vec::new(),
         };
         let name = GROUPS.iter().find(|g| g.0 == group).map_or("", |g| g.1);
         let dated = matches!(group, Group::Due | Group::Defer);
@@ -1088,10 +1328,17 @@ impl Controller {
                 let picked = self.ivars().state.borrow().picked.clone();
                 self.perform(&command, &picked);
             }
-            Action::Send(selector) => {
+            // Straight to the changes of tasks: a text field with the focus has
+            // an undo of its own.
+            Action::Send(action) if action == sel!(undo:) => self.undo_manager().undo(),
+            Action::Send(action) if action == sel!(redo:) => self.undo_manager().redo(),
+            Action::Send(action) => {
                 let app = NSApplication::sharedApplication(self.mtm());
-                unsafe { app.sendAction_to_from(selector, None, None) };
+                unsafe { app.sendAction_to_from(action, Some(self), None) };
             }
+            Action::Comment => self.write_comment(),
+            Action::Appearance(appearance) => self.change_settings(|s| s.appearance = appearance),
+            Action::RowHeight(rows) => self.change_settings(|s| s.rows = rows),
             Action::Filter(command) => self.filter_command(&command),
             Action::Narrow(text) => self.narrow(&text),
             Action::New(kind) => self.compose(kind),
@@ -1124,12 +1371,24 @@ impl Controller {
                     );
                 }
             }
-            Action::SelectAll => unsafe { self.ui().table.selectAll(None) },
+            Action::SelectAll => {
+                self.focus_table();
+                unsafe { self.ui().table.selectAll(None) };
+            }
             Action::Sort(column) => {
                 let table = &self.ui().table;
                 let descriptor = column
                     .and_then(|id| table.tableColumnWithIdentifier(&NSString::from_str(&id)))
                     .and_then(|c| c.sortDescriptorPrototype());
+                // A second time turns the order round, like a click on the header.
+                let current = table.sortDescriptors().firstObject();
+                let descriptor = descriptor.map(|new| match current {
+                    Some(old) if old.key() == new.key() => old
+                        .reversedSortDescriptor()
+                        .downcast::<NSSortDescriptor>()
+                        .unwrap_or(new),
+                    _ => new,
+                });
                 let list: Vec<&NSSortDescriptor> = descriptor.iter().map(|d| &**d).collect();
                 table.setSortDescriptors(&NSArray::from_slice(&list));
             }
@@ -1139,5 +1398,124 @@ impl Controller {
             }
             Action::Page(_) => {}
         }
+    }
+
+    /// Settings that can be changed without opening their window.
+    fn change_settings(&self, change: impl FnOnce(&mut super::settings::Settings)) {
+        let mut settings = self.settings();
+        change(&mut settings);
+        settings.save();
+        self.sync_settings();
+        self.apply_settings();
+    }
+
+    /// Runs every command on the demo projects and reports those that leave
+    /// no trace. Left out are the ones that ask, leave the app or only write
+    /// to the clipboard, and the values a task already has.
+    #[cfg(debug_assertions)]
+    pub(super) fn check_commands(&self, id: &str) {
+        let app = NSApplication::sharedApplication(self.mtm());
+        let project = self.current_project().expect("a project");
+        let start = |overview: bool| {
+            self.close_form();
+            self.close_guide();
+            for window in app.windows().iter() {
+                if !std::ptr::eq(&*window, &*self.ui().window) {
+                    window.orderOut(None);
+                }
+            }
+            self.set_filter(Filter::All);
+            self.open_in(&project, id);
+            if overview {
+                self.show_overview();
+                self.pick_in_overview(id);
+            }
+            self.focus_table();
+        };
+        let traces = || {
+            let state = self.ivars().state.borrow();
+            let focus = self.ui().window.firstResponder();
+            let windows = app.windows();
+            let shown: Vec<usize> = windows
+                .iter()
+                .filter(|w| w.isVisible())
+                .map(|w| Retained::as_ptr(&w) as usize)
+                .collect();
+            let columns = self.ui().table.tableColumns();
+            let hidden: Vec<bool> = columns.iter().map(|c| c.isHidden()).collect();
+            format!(
+                "{:?} {:?} {:?} {:?} {:?} {} {} {:?} {:?} {:?} {:?} {:?} {:?} {:?}",
+                state.picked,
+                state.project,
+                state.sprint,
+                state.sort,
+                state.search,
+                state.overview,
+                state.rules.len(),
+                self.filter(),
+                [0, 2].map(|p| self.pane(p).map(|p| p.isCollapsed())),
+                focus.map(|f| Retained::as_ptr(&f) as usize),
+                (shown, hidden),
+                self.settings(),
+                state.snapshot().map(|s| &s.issues),
+                (
+                    self.ivars().pending.get(),
+                    self.ivars().guide.borrow().is_some()
+                ),
+            )
+        };
+        let mut tried = 0;
+        for overview in [false, true] {
+            start(overview);
+            let titles: Vec<(String, String)> = self
+                .palette_entries()
+                .into_iter()
+                .filter(|e| !matches!(e.group, "Recent" | "Tasks"))
+                .filter(|e| e.icon.as_ref().is_none_or(|i| i.0 != "checkmark"))
+                .filter(|e| {
+                    !matches!(
+                        e.action,
+                        Action::Page(_) | Action::Copy(_) | Action::CopyListed | Action::CopyPath
+                    )
+                })
+                .map(|e| (e.title, e.detail))
+                .collect();
+            for (title, detail) in titles {
+                let asks = [
+                    "Mark as done",
+                    "Delete",
+                    "Change status: Done",
+                    "Add project",
+                    "Refresh",
+                    "Show project in Finder",
+                    "Documentation",
+                    "Release notes",
+                    "Report a problem",
+                    "Set due date: None",
+                    "Set estimate: No estimate",
+                    "Defer: None",
+                    // The same day as "Defer until tomorrow".
+                    "Defer: Tomorrow",
+                ];
+                if asks.iter().any(|a| title.starts_with(a)) || title.ends_with("Pick a date…") {
+                    continue;
+                }
+                start(overview);
+                let entry = self
+                    .palette_entries()
+                    .into_iter()
+                    .find(|e| e.title == title && e.detail == detail);
+                // An earlier command may have used it up, like Undo.
+                let Some(entry) = entry else { continue };
+                let before = traces();
+                self.palette_run(entry.action);
+                tried += 1;
+                if traces() == before {
+                    eprintln!("FAIL: “{title}” does nothing (overview: {overview})");
+                }
+            }
+        }
+        start(false);
+        eprintln!("ok: {tried} commands were run");
     }
 }

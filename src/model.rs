@@ -245,7 +245,8 @@ impl Snapshot {
             .enumerate()
             .map(|(i, id)| (id, i + 1))
             .collect();
-        let mut blocked = HashSet::new();
+        // Everything that cannot go on, whatever its status.
+        let mut held = Vec::new();
         let mut dependents: HashMap<String, Vec<(String, String)>> = HashMap::new();
         for issue in &issues {
             for dep in &issue.dependencies {
@@ -257,14 +258,31 @@ impl Snapshot {
                     && by_id
                         .get(&dep.depends_on_id)
                         .is_some_and(|&i| issues[i].status != "closed");
-                if open_blocker && issue.status == "open" {
-                    blocked.insert(issue.id.clone());
+                if open_blocker && issue.status != "closed" {
+                    held.push(issue.id.as_str());
                 }
             }
             if issue.status == "blocked" {
-                blocked.insert(issue.id.clone());
+                held.push(issue.id.as_str());
             }
         }
+        // `bd ready` also leaves out everything below a blocked parent.
+        let mut seen: HashSet<&str> = held.iter().copied().collect();
+        while let Some(id) = held.pop() {
+            for (child, kind) in dependents.get(id).into_iter().flatten() {
+                if kind == "parent-child"
+                    && let Some(&i) = by_id.get(child)
+                    && seen.insert(&issues[i].id)
+                {
+                    held.push(&issues[i].id);
+                }
+            }
+        }
+        let blocked = seen
+            .into_iter()
+            .filter(|id| matches!(issues[by_id[*id]].status.as_str(), "open" | "blocked"))
+            .map(String::from)
+            .collect();
         let steps = chains(&issues, &by_id, &queue);
         Snapshot {
             issues,
@@ -288,6 +306,16 @@ impl Snapshot {
             .filter(|d| d.kind == "blocks")
             .filter_map(|d| self.get(&d.depends_on_id))
             .filter(|i| i.status != "closed")
+    }
+
+    /// The nearest blocked parent, for a task that waits only because of it.
+    pub fn blocked_parent(&self, issue: &Issue) -> Option<&Issue> {
+        issue
+            .dependencies
+            .iter()
+            .filter(|d| d.kind == "parent-child")
+            .filter_map(|d| self.get(&d.depends_on_id))
+            .find(|p| self.is_blocked(&p.id) || self.blockers(p).next().is_some())
     }
 
     pub fn queue_position(&self, id: &str) -> Option<usize> {
@@ -740,6 +768,36 @@ mod tests {
         // Closing the blocker frees the task behind it.
         s.edit("c", |i| i.status = "closed".into());
         assert!(!s.is_blocked("e"));
+    }
+
+    #[test]
+    fn everything_below_a_blocked_parent_waits_too() {
+        let below = |id: &str, parent: &str| {
+            let mut child = issue(id, "open", &[], None);
+            child.dependencies.push(Dependency {
+                issue_id: id.into(),
+                depends_on_id: parent.into(),
+                kind: "parent-child".into(),
+            });
+            child
+        };
+        let mut s = Snapshot::new(
+            vec![
+                issue("first", "open", &[], None),
+                issue("epic", "open", &[], Some("first")),
+                below("child", "epic"),
+                below("grandchild", "child"),
+                below("free", "first"),
+            ],
+            vec!["first".into(), "free".into()],
+        );
+        let blocked = |s: &Snapshot| s.count(Filter::Blocked, None);
+        assert!(s.is_blocked("grandchild") && !s.is_blocked("free"));
+        assert_eq!((s.count(Filter::ToDo, None), blocked(&s)), (2, 3));
+        let child = s.get("child").unwrap();
+        assert_eq!(s.blocked_parent(child).unwrap().id, "epic");
+        s.edit("first", |i| i.status = "closed".into());
+        assert_eq!(blocked(&s), 0);
     }
 
     #[test]

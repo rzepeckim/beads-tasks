@@ -19,6 +19,8 @@ pub struct Settings {
     pub open_with: isize,
     /// Index into [`ROW_HEIGHTS`].
     pub rows: isize,
+    /// Index into [`DETAILS`].
+    pub details: isize,
     pub overview: bool,
     pub highlight: bool,
     pub auto_refresh: bool,
@@ -35,16 +37,23 @@ pub const OPEN_WITH: [crate::model::Filter; 3] = [
 /// The first one is the default.
 pub const ROW_HEIGHTS: [(&str, f64); 3] = [("Regular", 24.0), ("Compact", 20.0), ("Roomy", 30.0)];
 
+/// When the details panel is shown. The first one is the default.
+const DETAILS: [&str; 3] = ["While a task is selected", "Always", "Only when I open it"];
+pub const DETAILS_AUTO: isize = 0;
+pub const DETAILS_ALWAYS: isize = 1;
+pub const DETAILS_MANUAL: isize = 2;
+
 /// Set by the "do not ask again" box of the question as well.
 pub const SKIP_BULK_KEY: &str = "skipBulkConfirm";
 pub const HIDDEN_KEY: &str = "hiddenColumns";
 const BD_KEY: &str = "bdPath";
 
 /// Everything "Restore Defaults" forgets. The project list is not a setting.
-const KEYS: [&str; 10] = [
+const KEYS: [&str; 11] = [
     "appearance",
     "openWith",
     "rowHeight",
+    "detailsPanel",
     "hideOverview",
     "noHighlight",
     "noAutoRefresh",
@@ -63,6 +72,7 @@ impl Settings {
             appearance: number("appearance").clamp(0, 2),
             open_with: number("openWith").clamp(0, 2),
             rows: number("rowHeight").clamp(0, 2),
+            details: number("detailsPanel").clamp(DETAILS_AUTO, DETAILS_MANUAL),
             overview: !off("hideOverview"),
             highlight: !off("noHighlight"),
             auto_refresh: !off("noAutoRefresh"),
@@ -71,13 +81,14 @@ impl Settings {
         }
     }
 
-    fn save(&self) {
+    pub fn save(&self) {
         let d = NSUserDefaults::standardUserDefaults();
         let flag = |key: &str, value: bool| d.setBool_forKey(value, &NSString::from_str(key));
         let number = |key: &str, value: isize| d.setInteger_forKey(value, &NSString::from_str(key));
         number("appearance", self.appearance);
         number("openWith", self.open_with);
         number("rowHeight", self.rows);
+        number("detailsPanel", self.details);
         flag("hideOverview", !self.overview);
         flag("noHighlight", !self.highlight);
         flag("noAutoRefresh", !self.auto_refresh);
@@ -249,6 +260,7 @@ pub struct SettingsWindow {
     appearance: Retained<NSPopUpButton>,
     open_with: Retained<NSPopUpButton>,
     rows: Retained<NSPopUpButton>,
+    details: Retained<NSPopUpButton>,
     overview: Retained<NSButton>,
     highlight: Retained<NSButton>,
     auto_refresh: Retained<NSButton>,
@@ -269,6 +281,7 @@ impl SettingsWindow {
         let appearance = make.popup(&["System", "Light", "Dark"]);
         let titles: Vec<&str> = OPEN_WITH.iter().map(|f| f.title()).collect();
         let open_with = make.popup(&titles);
+        let details = make.popup(&DETAILS);
         let badge = make.checkbox("Show the number of running tasks", changed);
         let auto_refresh = make.checkbox("Refresh when bd changes a project", changed);
         let general = make.pane(
@@ -277,6 +290,7 @@ impl SettingsWindow {
             &[
                 ("Appearance:", &appearance),
                 ("Projects open in:", &open_with),
+                ("Details panel:", &details),
                 ("Dock icon:", &badge),
                 ("Data:", &auto_refresh),
             ],
@@ -372,6 +386,7 @@ impl SettingsWindow {
             appearance,
             open_with,
             rows,
+            details,
             overview,
             highlight,
             auto_refresh,
@@ -396,6 +411,7 @@ impl SettingsWindow {
         self.appearance.selectItemAtIndex(settings.appearance);
         self.open_with.selectItemAtIndex(settings.open_with);
         self.rows.selectItemAtIndex(settings.rows);
+        self.details.selectItemAtIndex(settings.details);
         set(&self.overview, settings.overview);
         set(&self.highlight, settings.highlight);
         set(&self.auto_refresh, settings.auto_refresh);
@@ -419,6 +435,7 @@ impl SettingsWindow {
             appearance: self.appearance.indexOfSelectedItem(),
             open_with: self.open_with.indexOfSelectedItem(),
             rows: self.rows.indexOfSelectedItem(),
+            details: self.details.indexOfSelectedItem(),
             overview: on(&self.overview),
             highlight: on(&self.highlight),
             auto_refresh: on(&self.auto_refresh),

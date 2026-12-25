@@ -80,6 +80,51 @@ pub fn ago(seconds: i64) -> String {
     }
 }
 
+/// A length of work as people type it, in minutes: `45`, `90m`, `1.5h`, `2d`.
+/// A day has eight hours, as in the list of estimates.
+pub fn parse_work(text: &str) -> Option<i64> {
+    let text = text.trim().to_lowercase();
+    let split = text
+        .find(|c: char| !c.is_ascii_digit() && c != '.')
+        .unwrap_or(text.len());
+    let (number, unit) = text.split_at(split);
+    let minutes = match unit.trim() {
+        "" | "m" | "min" => 1.0,
+        "h" | "hour" | "hours" => 60.0,
+        "d" | "day" | "days" => 480.0,
+        _ => return None,
+    } * number.parse::<f64>().ok()?;
+    (1.0..1_000_000.0)
+        .contains(&minutes)
+        .then_some(minutes.round() as i64)
+}
+
+/// A day as people type it: the number of days from today, or a date as it is.
+pub fn parse_day(text: &str) -> Option<String> {
+    let text = text.trim().to_lowercase();
+    match text.as_str() {
+        "today" => return Some("0".into()),
+        "tomorrow" => return Some("1".into()),
+        _ => {}
+    }
+    // Only a date that exists survives the way there and back.
+    let midnight = format!("{text}T00:00:00Z").to_uppercase();
+    if parse(&midnight).is_some_and(|at| format(at) == midnight) {
+        return Some(text);
+    }
+    let ahead = text.trim_start_matches('+');
+    let split = ahead
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(ahead.len());
+    let (number, unit) = ahead.split_at(split);
+    let days = match unit.trim() {
+        "" | "d" | "day" | "days" => 1,
+        "w" | "week" | "weeks" => 7,
+        _ => return None,
+    } * number.parse::<i64>().ok()?;
+    (days < 3660).then(|| days.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -109,6 +154,22 @@ mod tests {
         assert_eq!(duration(14 * 60), "14 min");
         assert_eq!(duration(2 * 3600 + 5 * 60), "2 h 5 min");
         assert_eq!(duration(3 * 86_400 + 4 * 3600), "3 d 4 h");
+    }
+
+    #[test]
+    fn reads_typed_work_and_days() {
+        let work = ["45", "90m", "1.5h", "2d", "0", "h", "3x"].map(parse_work);
+        assert_eq!(
+            work,
+            [Some(45), Some(90), Some(90), Some(960), None, None, None]
+        );
+        let day = |text| parse_day(text);
+        assert_eq!(day("Tomorrow").as_deref(), Some("1"));
+        assert_eq!(day("+3d").as_deref(), Some("3"));
+        assert_eq!(day("2 weeks").as_deref(), Some("14"));
+        assert_eq!(day("2027-02-28").as_deref(), Some("2027-02-28"));
+        assert_eq!(day("2027-02-30"), None);
+        assert_eq!(day("soon"), None);
     }
 
     #[test]
