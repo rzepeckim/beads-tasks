@@ -175,7 +175,7 @@ let history = [], mode = "app";
 const kind = t => t.since ? "run" : t.after && !byId[t.after].closed ? "lock" : "open";
 function paint(stagger) {
   const live = tasks.filter(t => !t.closed);
-  const row = small.matches ? 40 : 30; let y = small.matches ? 128 : 178;
+  const row = small.matches ? 44 : 30; let y = small.matches ? 128 : 178;
   const sets = [live.filter(t => t.since), live.filter(t => !t.since && t.step), live.filter(t => !t.since && !t.step)];
   sets.forEach((set, i) => {
     set.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
@@ -222,19 +222,21 @@ function tie(t) {
   clearThread(); if (mode === "term" || kind(t) !== "lock") return;
   const source = byId[t.after], icon = t.row.querySelector(".ico"), x = 8 + icon.offsetLeft, half = source.row.offsetHeight / 2, a = source.y + half, b = t.y + half;
   source.row.classList.add("source");
-  el("path", { d: "M" + x + " " + b + " C" + (x - 38) + " " + b + " " + (x - 38) + " " + a + " " + x + " " + a, pathLength: 1 }, thread);
+  /* On a phone the icon sits by the window edge, so the thread bends less. */
+  const bend = x - Math.min(38, x);
+  el("path", { d: "M" + x + " " + b + " C" + bend + " " + b + " " + bend + " " + a + " " + x + " " + a, pathLength: 1 }, thread);
 }
-let busy = false;
+let busy = false, closing = 0;
 function close(t) {
   busy = true; clearThread(); t.row.classList.add("closing");
   type("bd --sandbox close hb-" + t.id);
-  setTimeout(() => {
+  closing = setTimeout(() => {
     const freed = tasks.filter(o => o.after === t.id && !o.closed);
     history.push({ t, since: t.since }); t.closed = true; t.since = "";
     /* Show the lock opening before the icon turns into a circle. */
     freed.forEach(o => o.row.classList.add("freed"));
     say.textContent = "hb-" + t.id + " closed." + (freed.length ? " hb-" + freed[0].id + " is unlocked." : "");
-    setTimeout(() => { freed.forEach(o => o.row.classList.remove("freed")); t.row.classList.remove("closing"); paint(); busy = false; }, calm ? 0 : freed.length ? 650 : 250);
+    closing = setTimeout(() => { freed.forEach(o => o.row.classList.remove("freed")); t.row.classList.remove("closing"); paint(); busy = false; }, calm ? 0 : freed.length ? 650 : 250);
   }, calm ? 0 : 380);
 }
 tasks.forEach(t => {
@@ -243,7 +245,11 @@ tasks.forEach(t => {
     if (mode === "term" || busy) return;
     const k = kind(t);
     if (k === "run") return close(t);
-    if (k === "lock") { tie(t); void r.offsetWidth; r.classList.add("waits"); say.textContent = "hb-" + t.id + " waits for hb-" + t.after + ". Nothing is run."; return; }
+    if (k === "lock") { tie(t); void r.offsetWidth; r.classList.add("waits"); say.textContent = "hb-" + t.id + " waits for hb-" + t.after + ". Nothing is run.";
+      /* The hint above a tall phone window may be out of view; the command line below is closer. */
+      if (small.matches) type("# hb-" + t.id + " waits for hb-" + t.after);
+      return;
+    }
     clearThread(); history.push({ t, since: "" }); t.since = "0 min"; paint(); type("bd --sandbox update hb-" + t.id + " --status=in_progress"); say.textContent = "hb-" + t.id + " started.";
   });
   const peek = () => { if (!busy) tie(t); };
@@ -251,7 +257,8 @@ tasks.forEach(t => {
   r.addEventListener("pointerleave", clearThread); r.addEventListener("blur", clearThread);
 });
 undo.addEventListener("click", () => {
-  const last = history.pop(); if (!last || busy) return;
+  if (busy || !history.length) return;
+  const last = history.pop();
   const t = last.t; clearThread();
   if (t.closed) { t.closed = false; t.since = last.since; type("bd --sandbox reopen hb-" + t.id); }
   else { t.since = ""; type("bd --sandbox update hb-" + t.id + " --status=open"); }
@@ -270,14 +277,16 @@ function setMode(next, stagger = true) {
 let intro = 0;
 document.querySelectorAll("#mode button").forEach(b => b.addEventListener("click", () => { clearTimeout(intro); setMode(b.dataset.mode); }));
 function start() {
-  clearTimeout(intro); busy = false; history = [];
+  clearTimeout(intro); clearTimeout(closing); busy = false; history = [];
   tasks.forEach(t => { t.closed = false; t.since = t.id === "b1" ? "2 d 4 h" : t.id === "b2" ? "7 h 0 min" : ""; t.row.classList.remove("closing", "freed"); });
   if (calm) return setMode("app", false);
   /* The one authored moment: the printout first, then it sorts itself into the window. */
   setMode("term", false); intro = setTimeout(() => setMode("app"), 2400);
 }
 document.getElementById("again").addEventListener("click", start);
-addEventListener("resize", () => { clearThread(); paint(); });
+/* Phones also fire resize when the address bar folds away; only a new width moves the rows. */
+let wide = innerWidth;
+addEventListener("resize", () => { if (innerWidth === wide) return; wide = innerWidth; clearThread(); paint(); });
 /* Column headings share the cell positions of the rows. */
 const heads = list.querySelector(".heads");
 [["Step","step"],["ID","id"],["Title","title"],["Pri","pri"],["Sprint","sprint"],["Time","time"]].forEach(([text, c]) => { const span = document.createElement("span"); span.textContent = text; span.className = "h-" + c; heads.append(span); });
