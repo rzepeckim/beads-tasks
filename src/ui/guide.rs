@@ -145,6 +145,7 @@ impl Controller {
                 .contentViewController()
                 .and_then(|c| c.downcast::<NSSplitViewController>().ok());
             if let Some(details) = split.and_then(|s| s.splitViewItems().iter().nth(2)) {
+                self.ivars().revealed.set(true);
                 details.setCollapsed(false);
             }
         }

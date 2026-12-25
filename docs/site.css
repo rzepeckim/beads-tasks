@@ -1,6 +1,10 @@
 :root { --ink: #10141c; --soft: #555d6b; --mist: #eef1f5; --snow: #f4f6fa; --dim: #8b94a5; --night: #0b0e14; --line: #262d3b;
-  --done: #2fd07a; --now: #3f8cff; --held: #ff9d42; --mark: #ff9f0a; --raise: #131824; --rule: #d5dbe4; --paper: #fff; --link: #0b62d6; --coal: #10141c; color-scheme: light dark; --paper: #fff; --link: #0b62d6; --coal: #10141c; color-scheme: light dark; --paper: #fff; --link: #0b62d6; --coal: #10141c; color-scheme: light dark;
+  --done: #2fd07a; --now: #3f8cff; --held: #ff9d42; --mark: #ff9f0a; --raise: #131824; --rule: #d5dbe4; --paper: #fff; --link: #0b62d6; --coal: #10141c; color-scheme: light dark; --paper: #fff; --link: #0b62d6; --coal: #10141c; color-scheme: light dark; --paper: #fff; --link: #0b62d6; --coal: #10141c; color-scheme: light dark; --paper: #fff; --link: #0b62d6; --coal: #10141c; color-scheme: light dark;
   --spring: linear(0,.19 7%,.63 17%,1.06 28%,1.16 37%,1.07 48%,.97 60%,.985 72%,1.008 84%,1); --ease: cubic-bezier(.16,1,.3,1); --page: min(1120px, 100vw - 44px); }
+/* The app window, the header and the code blocks are dark in both schemes. */
+@media (prefers-color-scheme: dark) {
+  :root { --ink: #eef1f6; --soft: #a4adbd; --mist: #171c27; --rule: #2d3546; --paper: #10141c; --link: #7fb2ff; }
+}
 /* The app window, the header and the code blocks are dark in both schemes. */
 @media (prefers-color-scheme: dark) {
   :root { --ink: #eef1f6; --soft: #a4adbd; --mist: #171c27; --rule: #2d3546; --paper: #10141c; --link: #7fb2ff; }
@@ -223,6 +227,29 @@ dialog::backdrop { background: rgba(0,0,0,.94); }
   .command { display: block; padding: 8px; } .command .button { width: 100%; justify-content: center; }
   pre { padding: 10px 14px 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
 }
+/* Phones: thumbs instead of a pointer, crops instead of whole windows. */
+.phone, .deck { display: none; }
+@media (max-width: 860px) {
+  .phone { display: block; } .cmd, .meta.desk { display: none; }
+  .phone .button { width: 100%; justify-content: center; min-height: 50px; color: var(--coal); }
+  .hero { padding: 36px 0 48px; } .hero .sub { margin: 18px 0 32px; }
+  .block { padding: 56px 0; } .cost { margin-top: 44px; }
+  .under { display: grid; grid-template-columns: 1fr auto; gap: 0 12px; }
+  .under .switch { grid-column: 1 / -1; width: 100%; } .switch button { min-height: 44px; font-size: 15px; }
+  .hint { min-height: 3em; align-self: center; } .again { min-height: 44px; font-size: 14px; padding: 8px 0; } #undo:disabled { display: none; }
+  .again::after { bottom: 8px; }
+  .win { --row: 40px; height: 716px; font-size: 13px; }
+  .group { font-size: 12px; }
+  .explorer { display: none; }
+  .deck { display: flex; gap: 12px; margin: 22px -22px 0; padding: 0 22px 14px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 22px; scrollbar-width: none; }
+  .deck button { flex: 0 0 min(82%, 340px); scroll-snap-align: start; display: flex; flex-direction: column; text-align: left; border: 0; padding: 18px 0 0; border-radius: 16px; overflow: hidden; background: var(--night); color: var(--snow); cursor: pointer; }
+  .deck b { padding: 0 18px; font-size: 1.15rem; } .deck span { padding: 4px 18px 16px; color: var(--dim); font-size: 15px; line-height: 1.4; min-height: 4.2em; }
+  .deck img { width: 100%; height: 270px; object-fit: cover; object-position: 0 0; }
+  .flow button, footer .links a, .meta a { min-height: 44px; display: inline-flex; align-items: center; }
+  .meta a { min-height: 0; }
+  footer { font-size: 13px; } footer .links { gap: 0 22px; }
+  .get .actions .button { width: 100%; justify-content: center; }
+}
 /* Questions. */
 .faq { padding: clamp(70px, 9vw, 120px) 0; }
 .faq .list { max-width: 800px; margin-top: 36px; }
@@ -238,6 +265,7 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
 footer .links { display: flex; flex-wrap: wrap; gap: 6px 20px; }
 
 /* Documentation and release notes. */
+.figure .pic { min-width: 0; }
 .page-head { padding: clamp(48px, 7vw, 90px) 0 clamp(36px, 5vw, 60px); }
 .page-head h1 { font-size: clamp(2.4rem, 6vw, 4rem); }
 .page-head .lead { margin-top: 16px; }
@@ -287,8 +315,15 @@ kbd { font: .85em ui-monospace, "SF Mono", Menlo, monospace; border: 1px solid v
 @media (max-width: 734px) {
   nav .button, nav .repo { display: none; }
   .doc, .release { grid-template-columns: minmax(0, 1fr); gap: 24px; }
-  .toc { position: static; flex-direction: row; flex-wrap: wrap; gap: 6px 14px; max-height: none; }
-  .toc a { border: 0; padding: 0; text-decoration: underline; }
+  .doc { padding-top: 0; }
+  /* The contents become a strip that stays under the bar and follows the page. */
+  .toc { top: 56px; z-index: 10; flex-direction: row; gap: 0; max-height: none; margin: 0 -22px; padding: 0 12px; overflow-x: auto; scrollbar-width: none; background: var(--paper); border-bottom: 1px solid var(--rule); }
+  .toc a { flex: none; border: 0; border-bottom: 2px solid transparent; padding: 11px 10px; line-height: 22px; }
+  .text section { scroll-margin-top: 118px; }
+  .page-head { padding: 36px 0 32px; }
+  /* A whole window is unreadable at this width, so it is wider and pans. */
+  .figure.pan .view { overflow-x: auto; margin: 0 -22px; padding: 20px 22px 4px; scrollbar-width: none; }
+  .figure.pan .pic { width: 760px; }
 }
 nav .name { display: flex; align-items: center; gap: 8px; }
 @media (max-width: 734px) { nav .name span { display: none; } .tabs { justify-content: flex-end; } }

@@ -18,6 +18,7 @@ mod settings;
 mod snapshot;
 mod table;
 mod tips;
+mod title;
 mod views;
 mod widgets;
 
@@ -41,6 +42,8 @@ use std::time::SystemTime;
 use widgets::symbol;
 
 const PROJECTS_KEY: &str = "projects";
+/// Position of the details panel in the split view.
+const DETAILS: usize = 2;
 const LOG_FILE: &str = "activity.jsonl";
 const SEARCH_ITEM: &str = "search";
 const REFRESH_ITEM: &str = "refresh";
@@ -219,6 +222,8 @@ struct Ivars {
     guide: RefCell<Option<Retained<NSPopover>>>,
     page: Cell<usize>,
     form: RefCell<Option<std::rc::Rc<compose::Form>>>,
+    /// The details panel opened by itself, or the user already switched it.
+    revealed: Cell<bool>,
     #[cfg(debug_assertions)]
     staged: Cell<bool>,
 }
@@ -522,6 +527,7 @@ define_class!(
                 state.picked = picked;
             }
             self.show_detail();
+            self.reveal_details();
         }
     }
 
@@ -803,6 +809,12 @@ define_class!(
 
         #[unsafe(method(cellClicked:))]
         fn cell_click(&self, _: Option<&AnyObject>) {
+            let row = self.ui().table.clickedRow();
+            let on_task =
+                row >= 0 && self.ivars().state.borrow().issue_at(row as usize).is_some();
+            if on_task {
+                self.reveal_details();
+            }
             self.cell_clicked();
         }
 
@@ -1017,9 +1029,23 @@ impl Controller {
         split.splitViewItems().iter().nth(index)
     }
 
+    /// The window starts without the details panel; the first task the user
+    /// picks brings it in. After that only the user opens or closes it.
+    fn reveal_details(&self) {
+        if self.ivars().state.borrow().picked.is_empty() || self.ivars().revealed.replace(true) {
+            return;
+        }
+        if let Some(pane) = self.pane(DETAILS) {
+            pane.animator().setCollapsed(false);
+        }
+    }
+
     /// Unlike the stock actions this also works while another window is active.
     fn switch_pane(&self, index: usize) {
         self.show_window();
+        if index == DETAILS {
+            self.ivars().revealed.set(true);
+        }
         if let Some(pane) = self.pane(index) {
             pane.animator().setCollapsed(!pane.isCollapsed());
         }
@@ -1350,6 +1376,7 @@ impl Controller {
         let right = NSSplitViewItem::inspectorWithViewController(&controller(&detail.view));
         right.setMinimumThickness(300.0);
         right.setMaximumThickness(720.0);
+        right.setCollapsed(true);
         for item in [&left, &middle, &right] {
             split.addSplitViewItem(item);
         }
@@ -1700,7 +1727,7 @@ impl Controller {
         };
         let question = format!("Remove {name} from the list?");
         let detail = "The folder and its tasks stay on disk.";
-        if !dialogs::confirm(&question, detail, "Remove", self) {
+        if !dialogs::confirm("folder.circle.fill", &question, detail, "Remove", self) {
             return;
         }
         {
@@ -2168,6 +2195,11 @@ impl Controller {
 
     /// Follows a dependency link, switching the view so the target is listed.
     fn open_issue(&self, id: &str) {
+        self.select_issue(id);
+        self.reveal_details();
+    }
+
+    fn select_issue(&self, id: &str) {
         {
             let mut state = self.ivars().state.borrow_mut();
             if state.snapshot().is_none_or(|s| s.get(id).is_none()) {

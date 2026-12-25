@@ -35,12 +35,17 @@ shot compose task hb-b1
 shot compose-more task,more hb-b1
 shot new-sprint sprint hb-b1
 shot activity activity hb-b1
+shot question inspector,delete hb-b5
+shot done done hb-b1
 shot guide guide hb-b1
 BEADS_SNAPSHOT_STEP=0 shot settings-general settings hb-b1
 BEADS_SNAPSHOT_STEP=1 shot settings-list settings hb-b1
 BEADS_SNAPSHOT_STEP=2 shot settings-editing settings hb-b1
 BEADS_SNAPSHOT_STEP=3 shot settings-advanced settings hb-b1
 if [ "${CHECK_SHEETS:-}" = 1 ]; then
+    shot check-panel reveal hb-b1
+    shot check-settings settings,check hb-b1
+    grep -hE "^(ok|FAIL)" "$out/check-panel.log" "$out/check-settings.log"
     for way in escape cancel command-w; do
         rm -f "$out/exit-$way.sheet.png"
         shot "exit-$way" "task,more,$way" hb-b1

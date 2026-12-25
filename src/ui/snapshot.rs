@@ -18,7 +18,10 @@ use super::Controller;
 use crate::filter::{Column, Operator, Rule};
 use objc2::{AnyThread, DefinedClass, MainThreadOnly, sel};
 use objc2_app_kit::*;
-use objc2_foundation::{NSDictionary, NSIndexSet, NSPoint, NSString, NSTimer, ns_string};
+use objc2_foundation::{
+    NSDictionary, NSIndexSet, NSPoint, NSRunLoop, NSRunLoopCommonModes, NSString, NSTimer,
+    ns_string,
+};
 
 /// Pixels per point in the written picture.
 const SCALE: f64 = 3.0;
@@ -41,14 +44,16 @@ pub fn schedule(controller: &Controller) {
     // Loading takes a moment; the second timer lets the changes settle.
     for delay in [3.0, 4.5] {
         unsafe {
-            NSTimer::scheduledTimerWithTimeInterval_target_selector_userInfo_repeats(
+            let timer = NSTimer::timerWithTimeInterval_target_selector_userInfo_repeats(
                 delay,
                 controller,
                 sel!(writeSnapshot:),
                 None,
                 false,
-            )
-        };
+            );
+            // The common modes keep it running while a question is open.
+            NSRunLoop::mainRunLoop().addTimer_forMode(&timer, NSRunLoopCommonModes);
+        }
     }
 }
 
@@ -80,6 +85,9 @@ pub fn write(controller: &Controller) {
     if let Some(sheet) = main.attachedSheet() {
         render(&sheet, &path.replace(".png", ".sheet.png"));
     }
+    if let Some(question) = NSApplication::sharedApplication(controller.mtm()).modalWindow() {
+        render(&question, &path.replace(".png", ".sheet.png"));
+    }
     if has("palette") {
         render(
             controller.palette().window(),
@@ -97,6 +105,10 @@ fn stage(controller: &Controller, has: &dyn Fn(&str) -> bool) {
         .contentViewController()
         .and_then(|c| c.downcast::<NSSplitViewController>().ok());
     if let Some(details) = split.and_then(|s| s.splitViewItems().iter().nth(2)) {
+        if has("reveal") {
+            check_reveal(controller, &details);
+        }
+        controller.ivars().revealed.set(true);
         details.setCollapsed(!has("inspector"));
     }
     // The selection material of the sidebar renders as solid black in a light
@@ -181,6 +193,14 @@ fn stage(controller: &Controller, has: &dyn Fn(&str) -> bool) {
     if has("more") {
         controller.form_more();
     }
+    // Last, because a question blocks until it is answered.
+    if let Ok(id) = std::env::var("BEADS_SNAPSHOT_SELECT") {
+        if has("delete") {
+            controller.delete(&[id]);
+        } else if has("done") {
+            controller.set_status(&[id], "closed");
+        }
+    }
     // Checks that the sheet can be left: no sheet file means it closed.
     if let Some(sheet) = controller.ui().window.attachedSheet() {
         for (flag, key, code, modifiers) in [
@@ -197,6 +217,21 @@ fn stage(controller: &Controller, has: &dyn Fn(&str) -> bool) {
             unsafe { button.performClick(None) };
         }
     }
+}
+
+/// The details panel waits for the first task and then obeys the user.
+fn check_reveal(controller: &Controller, details: &NSSplitViewItem) {
+    let report = |what: &str, ok: bool| eprintln!("{}: {what}", if ok { "ok" } else { "FAIL" });
+    let table = &controller.ui().table;
+    let pick = |row| {
+        table.selectRowIndexes_byExtendingSelection(&NSIndexSet::indexSetWithIndex(row), false);
+    };
+    report("the panel starts closed", details.isCollapsed());
+    pick(1);
+    report("the first task opens it", !details.isCollapsed());
+    details.setCollapsed(true);
+    pick(2);
+    report("it stays closed once closed", details.isCollapsed());
 }
 
 /// Clicks through the settings and reports whether the main window followed.

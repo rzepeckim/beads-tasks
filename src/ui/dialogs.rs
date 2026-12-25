@@ -1,4 +1,4 @@
-//! Modal questions, all `NSAlert` with a stock accessory view.
+//! Modal questions, all `NSAlert` with a symbol that shows what they are about.
 
 use super::{Controller, choices, widgets};
 use crate::time;
@@ -6,15 +6,35 @@ use objc2::rc::Retained;
 use objc2::{MainThreadOnly, sel};
 use objc2_app_kit::*;
 use objc2_foundation::{
-    NSCalendar, NSDate, NSPoint, NSRect, NSSize, NSString, NSUserDefaults, ns_string,
+    NSArray, NSCalendar, NSDate, NSPoint, NSRect, NSSize, NSString, NSUserDefaults, ns_string,
 };
+
+const TRASH: &str = "trash.circle.fill";
 
 fn rect(width: f64, height: f64) -> NSRect {
     NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(width, height))
 }
 
-fn alert(title: &str, detail: &str, c: &Controller) -> Retained<NSAlert> {
+/// The symbol replaces the application icon and the yellow warning triangle.
+fn alert(symbol: &str, title: &str, detail: &str, c: &Controller) -> Retained<NSAlert> {
     let alert = NSAlert::new(c.mtm());
+    let color = if symbol == TRASH {
+        NSColor::systemRedColor()
+    } else {
+        NSColor::systemBlueColor()
+    };
+    // A white sign on a coloured disc.
+    let look = NSImageSymbolConfiguration::configurationWithPaletteColors(&NSArray::from_slice(&[
+        &*NSColor::whiteColor(),
+        &*color,
+    ]));
+    let look = look.configurationByApplyingConfiguration(
+        &NSImageSymbolConfiguration::configurationWithPointSize_weight(48.0, unsafe {
+            NSFontWeightRegular
+        }),
+    );
+    let icon = widgets::symbol(symbol).and_then(|i| i.imageWithSymbolConfiguration(&look));
+    unsafe { alert.setIcon(icon.as_deref()) };
     alert.setMessageText(&NSString::from_str(title));
     alert.setInformativeText(&NSString::from_str(detail));
     alert
@@ -28,13 +48,20 @@ fn ask(alert: &NSAlert, verb: &str) -> bool {
 }
 
 pub fn error(title: &str, detail: &str, c: &Controller) {
-    alert(title, detail, c).runModal();
+    alert("exclamationmark.circle.fill", title, detail, c).runModal();
 }
 
-pub fn confirm(title: &str, detail: &str, verb: &str, c: &Controller) -> bool {
-    let alert = alert(title, detail, c);
-    alert.setAlertStyle(NSAlertStyle::Critical);
-    ask(&alert, verb)
+pub fn confirm(symbol: &str, title: &str, detail: &str, verb: &str, c: &Controller) -> bool {
+    ask(&alert(symbol, title, detail, c), verb)
+}
+
+/// Like `confirm`, for what cannot be undone: the button is red.
+pub fn confirm_delete(title: &str, detail: &str, c: &Controller) -> bool {
+    let alert = alert(TRASH, title, detail, c);
+    let delete = alert.addButtonWithTitle(ns_string!("Delete"));
+    delete.setBezelColor(Some(&NSColor::systemRedColor()));
+    alert.addButtonWithTitle(ns_string!("Cancel"));
+    alert.runModal() == NSAlertFirstButtonReturn
 }
 
 fn input(placeholder: &str, frame: NSRect, c: &Controller) -> Retained<NSTextField> {
@@ -50,7 +77,7 @@ pub fn close_reason(count: usize, detail: &str, c: &Controller) -> Option<String
     } else {
         format!("Mark {count} tasks as done")
     };
-    let alert = alert(&title, detail, c);
+    let alert = alert("checkmark.circle.fill", &title, detail, c);
     let field = input("What was done (optional)", rect(320.0, 24.0), c);
     alert.setAccessoryView(Some(&field));
     alert.window().setInitialFirstResponder(Some(&field));
@@ -69,7 +96,7 @@ pub fn days_ahead(days: i64) -> String {
 }
 
 pub fn pick_date(c: &Controller) -> Option<String> {
-    let alert = alert("Pick a date", "", c);
+    let alert = alert("calendar.circle.fill", "Pick a date", "", c);
     let picker = NSDatePicker::initWithFrame(NSDatePicker::alloc(c.mtm()), rect(140.0, 150.0));
     picker.setDatePickerStyle(NSDatePickerStyle::ClockAndCalendar);
     picker.setDatePickerElements(NSDatePickerElementFlags::YearMonthDay);
@@ -120,7 +147,12 @@ pub fn confirm_bulk(title: &str, c: &Controller) -> bool {
     if defaults.boolForKey(&key) {
         return true;
     }
-    let alert = alert(title, "You can undo this with ⌘Z.", c);
+    let alert = alert(
+        "list.bullet.circle.fill",
+        title,
+        "You can undo this with ⌘Z.",
+        c,
+    );
     alert.setShowsSuppressionButton(true);
     let agreed = ask(&alert, "Change");
     let silenced = alert
