@@ -17,15 +17,80 @@
 
 use super::Controller;
 use crate::filter::{Column, Operator, Rule};
-use objc2::{AnyThread, DefinedClass, MainThreadOnly, sel};
+use objc2::runtime::{AnyClass, AnyObject, Bool, Imp, Sel};
+use objc2::{AnyThread, ClassType, DefinedClass, MainThreadOnly, sel};
 use objc2_app_kit::*;
 use objc2_foundation::{
     NSDictionary, NSIndexSet, NSPoint, NSRect, NSRunLoop, NSRunLoopCommonModes, NSString, NSTimer,
     ns_string,
 };
 
+use std::cell::Cell;
+
 /// Pixels per point in the written picture.
 const SCALE: f64 = 3.0;
+
+/// Pictures are taken while somebody works on this Mac: the app stays in the
+/// background and its windows are invisible, yet they draw as if active.
+/// Returns whether that is wanted.
+pub fn stay_out_of_the_way() -> bool {
+    if std::env::var_os("BEADS_SNAPSHOT").is_none() {
+        return false;
+    }
+    extern "C-unwind" fn yes(_: &AnyObject, _: Sel) -> Bool {
+        Bool::YES
+    }
+    extern "C-unwind" fn see_through(window: &NSWindow, _: Sel, _: f64) {
+        // SAFETY: the original implementation, kept under another name.
+        unsafe {
+            ORIGINAL_ALPHA
+                .with(|o| (o.get().expect("set below"))(window, sel!(setAlphaValue:), 0.0))
+        }
+    }
+    extern "C-unwind" fn order(window: &NSWindow, name: Sel, place: isize, other: isize) {
+        window.setAlphaValue(0.0);
+        window.setIgnoresMouseEvents(true);
+        // SAFETY: as above.
+        unsafe {
+            ORIGINAL_ORDER.with(|o| (o.get().expect("set below"))(window, name, place, other))
+        }
+    }
+    let replace = |class: &AnyClass, name: Sel, new: Imp| {
+        class
+            .instance_method(name)
+            // SAFETY: every replacement has the signature of its method.
+            .map(|method| unsafe { method.set_implementation(new) })
+    };
+    // SAFETY: function pointers of the signatures AppKit declares.
+    unsafe {
+        let window = NSWindow::class();
+        let yes: Imp = std::mem::transmute(yes as extern "C-unwind" fn(_, _) -> _);
+        for name in [
+            c"_hasActiveAppearance",
+            c"_hasKeyAppearance",
+            c"hasKeyAppearance",
+        ] {
+            replace(window, Sel::register(name), yes);
+        }
+        replace(NSApplication::class(), sel!(isActive), yes);
+        let new: Imp = std::mem::transmute(see_through as extern "C-unwind" fn(_, _, _));
+        let old = replace(window, sel!(setAlphaValue:), new).expect("a method of NSWindow");
+        ORIGINAL_ALPHA.set(Some(std::mem::transmute::<Imp, Alpha>(old)));
+        let new: Imp = std::mem::transmute(order as extern "C-unwind" fn(_, _, _, _));
+        let old =
+            replace(window, sel!(orderWindow:relativeTo:), new).expect("a method of NSWindow");
+        ORIGINAL_ORDER.set(Some(std::mem::transmute::<Imp, Order>(old)));
+    }
+    true
+}
+
+type Alpha = unsafe extern "C-unwind" fn(&NSWindow, Sel, f64);
+type Order = unsafe extern "C-unwind" fn(&NSWindow, Sel, isize, isize);
+
+thread_local! {
+    static ORIGINAL_ALPHA: Cell<Option<Alpha>> = const { Cell::new(None) };
+    static ORIGINAL_ORDER: Cell<Option<Order>> = const { Cell::new(None) };
+}
 
 pub fn schedule(controller: &Controller) {
     if std::env::var_os("BEADS_SNAPSHOT").is_none() {
@@ -219,9 +284,6 @@ fn stage(controller: &Controller, has: &dyn Fn(&str) -> bool) {
     }
     // Last, because a question blocks until it is answered.
     if let Ok(id) = std::env::var("BEADS_SNAPSHOT_SELECT") {
-        // Buttons lose their colour in an application that is not active.
-        #[allow(deprecated)]
-        NSApplication::sharedApplication(controller.mtm()).activateIgnoringOtherApps(true);
         if has("delete") {
             controller.delete(&[id]);
         } else if has("done") {

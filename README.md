@@ -45,7 +45,7 @@ Every field edits in place, blockers are listed, and the timeline shows the time
 
 ### Filter by state
 
-One click on a tile (queue, in progress, blocked, done) or on a colour of the bar shows those tasks. The colours follow the order of the tiles, and pointing at one tells you what it is and how many tasks it holds. A second click on the active tile shows everything.
+One click on a tile (queue, in progress, blocked, deferred, done) or on a colour of the bar shows those tasks. The colours follow the order of the tiles, and pointing at one tells you what it is and how many tasks it holds. A second click on the active tile shows everything.
 
 ### Filter bar
 
