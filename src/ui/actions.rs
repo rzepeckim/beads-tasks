@@ -5,7 +5,7 @@ use crate::model::{Issue, Row, Snapshot};
 use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadOnly, sel};
 use objc2_app_kit::{NSMenu, NSMenuItem, NSPasteboard, NSPasteboardTypeString};
-use objc2_foundation::{NSString, ns_string};
+use objc2_foundation::{NSIndexSet, NSString, ns_string};
 
 /// What gets copied, carried in the menu item tag.
 #[derive(Clone, Copy, PartialEq)]
@@ -118,11 +118,19 @@ impl Controller {
     /// selection acts on all of it, a click outside only on that row.
     pub(super) fn fill_context_menu(&self, menu: &NSMenu) {
         menu.removeAllItems();
-        let table = &self.ui().table;
+        let table = self.active_table();
         let Ok(clicked) = usize::try_from(table.clickedRow()) else {
             return;
         };
-        let targets = if table.selectedRowIndexes().containsIndex(clicked) {
+        let targets = if self.on_overview() {
+            // Rows belong to different projects; selecting one makes its
+            // project the current one, which the commands below act on.
+            table.selectRowIndexes_byExtendingSelection(
+                &NSIndexSet::indexSetWithIndex(clicked),
+                false,
+            );
+            self.picked()
+        } else if table.selectedRowIndexes().containsIndex(clicked) {
             self.table_selection_ids()
         } else {
             let state = self.ivars().state.borrow();
@@ -256,6 +264,7 @@ impl Controller {
         };
         {
             let mut state = self.ivars().state.borrow_mut();
+            state.overview = false;
             state.sprint = Some(label);
             state.picked = targets;
         }

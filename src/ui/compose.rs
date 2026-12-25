@@ -242,16 +242,18 @@ impl Controller {
             widgets::pin(&[view.widthAnchor().constraintEqualToConstant(220.0)]);
         }
 
-        let heading = NSTextField::labelWithString(
-            &NSString::from_str(&match new_sprint {
-                true => "New Sprint".to_string(),
-                false => format!(
-                    "New {}",
-                    KINDS.iter().find(|k| k.1 == kind).map_or("Task", |k| k.0)
-                ),
-            }),
-            mtm,
-        );
+        let mut name = match new_sprint {
+            true => "New Sprint".to_string(),
+            false => format!(
+                "New {}",
+                KINDS.iter().find(|k| k.1 == kind).map_or("Task", |k| k.0)
+            ),
+        };
+        // Nothing else on the overview tells which project it goes to.
+        if self.on_overview() {
+            name = format!("{name} in {}", super::folder_name(&project));
+        }
+        let heading = NSTextField::labelWithString(&NSString::from_str(&name), mtm);
         heading.setFont(Some(&NSFont::boldSystemFontOfSize(17.0)));
         let button = |title: &str, action| unsafe {
             NSButton::buttonWithTitle_target_action(

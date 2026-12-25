@@ -104,6 +104,7 @@ Then add a project folder that contains `.beads` with ⌘O, or drag it onto the 
 | ⌘O / ⌘N / ⌘R | Add project, new task, refresh |
 | ⌘F | Narrow the list by text |
 | F, ⇧⌘F | Add a filter |
+| ⌘1 | Overview of all projects |
 | ⌘[ / ⌘] | Back, forward |
 | ⌘Y | Activity window |
 | ⌘, | Settings |

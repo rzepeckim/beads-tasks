@@ -24,7 +24,7 @@ fn rect(width: f64, height: f64) -> NSRect {
     NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(width, height))
 }
 
-fn scroll_around(view: &NSView, mtm: MainThreadMarker) -> Retained<NSScrollView> {
+pub fn scroll_around(view: &NSView, mtm: MainThreadMarker) -> Retained<NSScrollView> {
     let scroll = NSScrollView::initWithFrame(NSScrollView::alloc(mtm), rect(200.0, 200.0));
     scroll.setHasVerticalScroller(true);
     scroll.setAutohidesScrollers(true);
@@ -127,7 +127,8 @@ pub fn list(mtm: MainThreadMarker) -> List {
         NSLayoutConstraintOrientation::Horizontal,
     );
 
-    let table = TaskTable::new(rect(600.0, 400.0), mtm).into_super();
+    // Return renames as in Finder.
+    let table = TaskTable::new(rect(600.0, 400.0), sel!(renameTask:), mtm).into_super();
     for (identifier, header, width, min_width, sortable) in COLUMNS {
         let identifier = NSString::from_str(identifier);
         let column = NSTableColumn::initWithIdentifier(NSTableColumn::alloc(mtm), &identifier);
@@ -263,6 +264,25 @@ pub fn list(mtm: MainThreadMarker) -> List {
         empty,
         rules,
     }
+}
+
+/// Lays the pages of the middle pane over each other; one shows at a time.
+pub fn pages(pages: &[&NSView], mtm: MainThreadMarker) -> Retained<NSView> {
+    let view = NSView::initWithFrame(NSView::alloc(mtm), rect(700.0, 500.0));
+    for page in pages {
+        page.setTranslatesAutoresizingMaskIntoConstraints(false);
+        view.addSubview(page);
+        pin(&[
+            page.topAnchor().constraintEqualToAnchor(&view.topAnchor()),
+            page.bottomAnchor()
+                .constraintEqualToAnchor(&view.bottomAnchor()),
+            page.leadingAnchor()
+                .constraintEqualToAnchor(&view.leadingAnchor()),
+            page.trailingAnchor()
+                .constraintEqualToAnchor(&view.trailingAnchor()),
+        ]);
+    }
+    view
 }
 
 pub struct Detail {
@@ -474,6 +494,7 @@ pub fn main_menu(mtm: MainThreadMarker) -> Retained<NSMenu> {
     item(&view, "Search or Run…", sel!(showPalette:), "k", mtm);
     item(&view, "Add Filter", sel!(addFilter:), "F", mtm);
     view.addItem(&NSMenuItem::separatorItem(mtm));
+    item(&view, "Overview", sel!(showOverview:), "1", mtm);
     item(&view, "Back", sel!(goBack:), "[", mtm);
     item(&view, "Forward", sel!(goForward:), "]", mtm);
     view.addItem(&NSMenuItem::separatorItem(mtm));

@@ -34,7 +34,8 @@ const STEPS: [Step; 7] = [
     Step {
         spot: Spot::Sidebar,
         title: "Projects and sprints",
-        text: "Every folder with .beads is listed here with its sprints. \
+        text: "Overview shows what is running everywhere. Below it is every \
+               folder with .beads and its sprints. \
                Add one with ⌘O or drop it onto this list.",
         demo: None,
     },
@@ -138,6 +139,10 @@ impl Controller {
 
     /// Shows the panel a step is about.
     fn guide_prepare(&self, spot: Spot) {
+        // The rest of the tour is about the tasks of one project.
+        if self.on_overview() && !matches!(spot, Spot::Sidebar) {
+            self.browse(None);
+        }
         if matches!(spot, Spot::Details) {
             let split = self
                 .ui()

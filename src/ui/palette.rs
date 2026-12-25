@@ -630,6 +630,10 @@ impl Controller {
 
     /// The same window, ready to narrow the list.
     pub(super) fn find(&self) {
+        // There is no list to narrow; the palette searches every project.
+        if self.on_overview() {
+            return self.show_palette();
+        }
         let text = self.ivars().state.borrow().search.clone();
         self.palette().toggle(self, &self.ui().window, Some(&text));
     }
@@ -741,7 +745,9 @@ impl Controller {
             "flag.badge.ellipsis",
             Action::New("sprint"),
         ));
-        for filter in Filter::ALL {
+        // Filters, sorting and columns belong to the list of a project.
+        let overview = self.on_overview();
+        for filter in Filter::ALL.into_iter().filter(|_| !overview) {
             list.push(Entry::new(
                 go,
                 format!("Show {}", filter.title()),
@@ -749,7 +755,7 @@ impl Controller {
                 Action::Command(format!("filter={}", filter.title())),
             ));
         }
-        for column in Column::ALL {
+        for column in Column::ALL.into_iter().filter(|_| !overview) {
             let command = format!("add={}", column.title());
             list.push(
                 Entry::new(
@@ -763,7 +769,7 @@ impl Controller {
         }
         let narrowed = {
             let state = self.ivars().state.borrow();
-            !(state.rules.is_empty() && state.search.is_empty())
+            !(overview || state.rules.is_empty() && state.search.is_empty())
         };
         if narrowed {
             list.push(Entry::new(
@@ -774,6 +780,7 @@ impl Controller {
             ));
         }
         for (title, keys, icon, action) in [
+            ("Overview", "⌘1", "square.grid.2x2", sel!(showOverview:)),
             (
                 "Toggle sidebar",
                 "⌃⌘S",
@@ -818,10 +825,15 @@ impl Controller {
                 Action::CopyListed,
             ),
             ("Copy project folder path", "folder", Action::CopyPath),
-        ] {
+        ]
+        .into_iter()
+        .filter(|_| !overview)
+        {
             list.push(Entry::new(go, title, icon, action));
         }
-        list.extend(self.palette_view());
+        if !overview {
+            list.extend(self.palette_view());
+        }
 
         let state = self.ivars().state.borrow();
         let task = |group, path: &PathBuf, id: &str| {

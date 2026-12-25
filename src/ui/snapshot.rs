@@ -5,13 +5,14 @@
 //!   to `out.sheet.png`.
 //! - `BEADS_SNAPSHOT_SELECT=id` selects a task.
 //! - `BEADS_SNAPSHOT_SHOW=a,b` with `multi`, `settings`, `activity`, `guide`,
-//!   `task`, `sprint`, `more`, `filter`, `sprintview`, `inspector` (the details
+//!   `overview` (the other pictures show the first project), `walk` (checks it), `task`, `sprint`, `more`, `filter`, `sprintview`, `inspector` (the details
 //!   panel is closed otherwise), `palette`. The palette and sheets are written
 //!   next to the window.
 //! - `BEADS_SNAPSHOT_QUERY=text` types into the palette.
 //! - `BEADS_SNAPSHOT_STEP=n` opens the tour at a step, or a settings pane;
 //!   `try` runs the demo of the step, `check` clicks through the settings,
 //!   `menus` lists the menu bar.
+//! - `BEADS_SNAPSHOT_WAIT=seconds` waits longer before writing, to catch a refresh.
 //! - `BEADS_APPEARANCE=light|dark` overrides the system appearance.
 
 use super::Controller;
@@ -42,7 +43,9 @@ pub fn schedule(controller: &Controller) {
             .setAppearance(NSAppearance::appearanceNamed(name).as_deref());
     }
     // Loading takes a moment; the second timer lets the changes settle.
-    for delay in [3.0, 4.5] {
+    let wait = std::env::var("BEADS_SNAPSHOT_WAIT").ok();
+    let wait = wait.and_then(|s| s.parse().ok()).unwrap_or(1.5);
+    for delay in [3.0, 3.0 + wait] {
         unsafe {
             let timer = NSTimer::timerWithTimeInterval_target_selector_userInfo_repeats(
                 delay,
@@ -99,6 +102,12 @@ pub fn write(controller: &Controller) {
 }
 
 fn stage(controller: &Controller, has: &dyn Fn(&str) -> bool) {
+    if has("walk") {
+        check_overview(controller);
+    }
+    if !has("overview") {
+        controller.browse(None);
+    }
     // The details panel only appears in the shots that are about it.
     let split = controller
         .ui()
@@ -136,7 +145,11 @@ fn stage(controller: &Controller, has: &dyn Fn(&str) -> bool) {
         ));
     }
     if let Ok(id) = std::env::var("BEADS_SNAPSHOT_SELECT") {
-        controller.open_issue(&id);
+        if has("overview") {
+            controller.pick_in_overview(&id);
+        } else {
+            controller.open_issue(&id);
+        }
     }
     let table = &controller.ui().table;
     if has("multi") && table.selectedRow() >= 0 {
@@ -220,6 +233,86 @@ fn stage(controller: &Controller, has: &dyn Fn(&str) -> bool) {
         {
             unsafe { button.performClick(None) };
         }
+    }
+}
+
+/// The way from the overview into a project and back.
+fn check_overview(controller: &Controller) {
+    let report = |what: &str, ok: bool| eprintln!("{}: {what}", if ok { "ok" } else { "FAIL" });
+    let picked = || controller.ivars().state.borrow().picked.clone();
+    let project = || controller.ivars().state.borrow().project;
+    let table = controller.ui().overview.table();
+    report("the app starts on the overview", controller.on_overview());
+    controller.pick_in_overview("api-b1");
+    report(
+        "a selected task makes its project the current one",
+        project() == 1 && picked() == ["api-b1"] && controller.on_overview(),
+    );
+    controller.show_issues();
+    report("a refresh keeps the selection", table.selectedRow() == 1);
+    // Another task starts, on screen only: the list gets longer above the view.
+    table.scrollRowToVisible(table.numberOfRows() - 1);
+    let top = || table.visibleRect().origin.y;
+    let before = top();
+    {
+        let mut state = controller.ivars().state.borrow_mut();
+        if let Some(snapshot) = state.projects[2].snapshot.as_mut() {
+            snapshot.edit("web-a2", |issue| {
+                issue.status = "in_progress".into();
+                issue.started_at = crate::time::format(crate::time::now());
+            });
+        }
+    }
+    controller.show_issues();
+    report(
+        "a new line keeps selection and scroll position",
+        table.selectedRow() == 2 && before > 0.0 && (top() - before).abs() < 1.0,
+    );
+    controller.focus_table();
+    press_in(table, "\r", 36);
+    report(
+        "return opens the task in its project",
+        !controller.on_overview() && picked() == ["api-b1"] && project() == 1,
+    );
+    report("the list has the focus", {
+        let list: &NSResponder = &controller.ui().table;
+        controller
+            .ui()
+            .window
+            .firstResponder()
+            .is_some_and(|r| std::ptr::eq(&*r, list))
+    });
+    controller.go(false);
+    report(
+        "back returns to the overview",
+        controller.on_overview() && picked().is_empty(),
+    );
+    controller.go(true);
+    report("forward goes to the task again", picked() == ["api-b1"]);
+    controller.show_overview();
+    controller.browse(None);
+    controller.go(false);
+    report("back leaves an opened project", controller.on_overview());
+    controller.show_overview();
+}
+
+fn press_in(view: &NSView, key: &str, code: u16) {
+    let key = NSString::from_str(key);
+    let number = view.window().map_or(0, |w| w.windowNumber());
+    let event = NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
+        NSEventType::KeyDown,
+        NSPoint::new(0.0, 0.0),
+        NSEventModifierFlags::empty(),
+        0.0,
+        number,
+        None,
+        &key,
+        &key,
+        false,
+        code,
+    );
+    if let Some(event) = event {
+        view.keyDown(&event);
     }
 }
 

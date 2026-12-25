@@ -370,6 +370,7 @@ impl Controller {
                     .into_iter()
                     .find(|f| f.title().eq_ignore_ascii_case(value))
                 {
+                    self.leave_overview();
                     self.set_filter(filter);
                     self.show_issues();
                 }
@@ -401,7 +402,7 @@ impl Controller {
             state.fields.editor = None;
         }
         self.text_undo_manager().removeAllActions();
-        self.ui().window.makeFirstResponder(Some(&self.ui().table));
+        self.focus_table();
         self.redraw_soon();
     }
 
@@ -525,7 +526,7 @@ impl Controller {
 
     /// Status or priority menu opened from the keyboard at the selected row.
     pub(super) fn popup_at_selection(&self, key: &str) {
-        let table = &self.ui().table;
+        let table = self.active_table();
         let ids = self.picked();
         if ids.is_empty() || table.selectedRow() < 0 {
             return;
