@@ -116,15 +116,11 @@ pub fn value(popup: &NSPopUpButton, list: &[choices::Choice]) -> String {
 /// Asks once before changing several tasks at a time, unless switched off.
 pub fn confirm_bulk(title: &str, c: &Controller) -> bool {
     let defaults = NSUserDefaults::standardUserDefaults();
-    let key = NSString::from_str("skipBulkConfirm");
+    let key = NSString::from_str(super::settings::SKIP_BULK_KEY);
     if defaults.boolForKey(&key) {
         return true;
     }
-    let alert = alert(
-        title,
-        "Every selected task changes. You can undo it with ⌘Z.",
-        c,
-    );
+    let alert = alert(title, "You can undo this with ⌘Z.", c);
     alert.setShowsSuppressionButton(true);
     let agreed = ask(&alert, "Change");
     let silenced = alert
@@ -132,6 +128,8 @@ pub fn confirm_bulk(title: &str, c: &Controller) -> bool {
         .is_some_and(|b| b.state() == NSControlStateValueOn);
     if agreed && silenced {
         defaults.setBool_forKey(true, &key);
+        // The settings window may be open and shows this choice too.
+        c.sync_settings();
     }
     agreed
 }

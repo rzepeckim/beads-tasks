@@ -9,7 +9,7 @@ use objc2_app_kit::*;
 use objc2_foundation::{NSArray, NSPoint, NSRect, NSSize, NSSortDescriptor, NSString, ns_string};
 
 /// (column identifier, header, width, minimum width, sortable)
-const COLUMNS: [(&str, &str, f64, f64, bool); 8] = [
+pub const COLUMNS: [(&str, &str, f64, f64, bool); 8] = [
     ("queue", "Step", 46.0, 40.0, true),
     ("status", "", 22.0, 22.0, true),
     ("id", "ID", 96.0, 60.0, true),
@@ -405,6 +405,7 @@ fn item(
 
 fn submenu(bar: &NSMenu, title: &str, mtm: MainThreadMarker) -> Retained<NSMenu> {
     let holder = NSMenuItem::new(mtm);
+    holder.setTitle(&NSString::from_str(title));
     let menu = NSMenu::initWithTitle(NSMenu::alloc(mtm), &NSString::from_str(title));
     holder.setSubmenu(Some(&menu));
     bar.addItem(&holder);
@@ -427,7 +428,14 @@ pub fn main_menu(mtm: MainThreadMarker) -> Retained<NSMenu> {
     app.addItem(&NSMenuItem::separatorItem(mtm));
     item(&app, "Settings…", sel!(showSettings:), ",", mtm);
     app.addItem(&NSMenuItem::separatorItem(mtm));
+    let services = submenu(&app, "Services", mtm);
+    NSApplication::sharedApplication(mtm).setServicesMenu(Some(&services));
+    app.addItem(&NSMenuItem::separatorItem(mtm));
     item(&app, "Hide Beads Tasks", sel!(hide:), "h", mtm);
+    item(&app, "Hide Others", sel!(hideOtherApplications:), "h", mtm)
+        .setKeyEquivalentModifierMask(NSEventModifierFlags::Command | NSEventModifierFlags::Option);
+    item(&app, "Show All", sel!(unhideAllApplications:), "", mtm);
+    app.addItem(&NSMenuItem::separatorItem(mtm));
     item(&app, "Quit Beads Tasks", sel!(terminate:), "q", mtm);
 
     let file = submenu(&bar, "File", mtm);
@@ -449,7 +457,7 @@ pub fn main_menu(mtm: MainThreadMarker) -> Retained<NSMenu> {
     item(&edit, "Copy Task ID", sel!(copyIssueId:), "C", mtm);
     item(&edit, "Select All", sel!(selectAll:), "a", mtm);
     edit.addItem(&NSMenuItem::separatorItem(mtm));
-    item(&edit, "Find", sel!(focusSearch:), "f", mtm);
+    item(&edit, "Find in List…", sel!(focusSearch:), "f", mtm);
 
     let task = submenu(&bar, "Task", mtm);
     item(&task, "Edit Title", sel!(renameTask:), "e", mtm);
@@ -457,27 +465,57 @@ pub fn main_menu(mtm: MainThreadMarker) -> Retained<NSMenu> {
     item(&task, "Mark as Done…", sel!(closeTasks:), "\r", mtm)
         .setKeyEquivalentModifierMask(NSEventModifierFlags::Command | NSEventModifierFlags::Shift);
     task.addItem(&NSMenuItem::separatorItem(mtm));
+    item(&task, "Change Status…", sel!(chooseStatus:), "", mtm);
+    item(&task, "Change Priority…", sel!(choosePriority:), "", mtm);
+    task.addItem(&NSMenuItem::separatorItem(mtm));
     item(&task, "Delete…", sel!(deleteTasks:), "\u{8}", mtm);
 
     let view = submenu(&bar, "View", mtm);
-    item(&view, "Command Palette…", sel!(showPalette:), "k", mtm);
+    item(&view, "Search or Run…", sel!(showPalette:), "k", mtm);
     item(&view, "Add Filter", sel!(addFilter:), "F", mtm);
     view.addItem(&NSMenuItem::separatorItem(mtm));
     item(&view, "Back", sel!(goBack:), "[", mtm);
     item(&view, "Forward", sel!(goForward:), "]", mtm);
     view.addItem(&NSMenuItem::separatorItem(mtm));
-    item(&view, "Toggle Sidebar", sel!(toggleSidebar:), "s", mtm).setKeyEquivalentModifierMask(
+    item(&view, "Hide Sidebar", sel!(switchSidebar:), "s", mtm).setKeyEquivalentModifierMask(
         NSEventModifierFlags::Command | NSEventModifierFlags::Control,
     );
-    item(&view, "Toggle Details", sel!(toggleInspector:), "i", mtm)
+    item(&view, "Hide Details", sel!(switchDetails:), "i", mtm)
         .setKeyEquivalentModifierMask(NSEventModifierFlags::Command | NSEventModifierFlags::Option);
+    view.addItem(&NSMenuItem::separatorItem(mtm));
+    item(
+        &view,
+        "Enter Full Screen",
+        sel!(toggleFullScreen:),
+        "f",
+        mtm,
+    )
+    .setKeyEquivalentModifierMask(NSEventModifierFlags::Command | NSEventModifierFlags::Control);
 
     let window = submenu(&bar, "Window", mtm);
     item(&window, "Minimize", sel!(performMiniaturize:), "m", mtm);
+    item(&window, "Zoom", sel!(performZoom:), "", mtm);
+    window.addItem(&NSMenuItem::separatorItem(mtm));
     item(&window, "Show Main Window", sel!(showMainWindow:), "0", mtm);
     item(&window, "Activity", sel!(showActivity:), "y", mtm);
+    window.addItem(&NSMenuItem::separatorItem(mtm));
+    item(
+        &window,
+        "Bring All to Front",
+        sel!(arrangeInFront:),
+        "",
+        mtm,
+    );
+    // The system appends the open windows here.
+    NSApplication::sharedApplication(mtm).setWindowsMenu(Some(&window));
 
     let help = submenu(&bar, "Help", mtm);
+    item(&help, "Beads Tasks Help", sel!(openHelp:), "?", mtm);
     item(&help, "Welcome Guide", sel!(showGuide:), "", mtm);
+    help.addItem(&NSMenuItem::separatorItem(mtm));
+    item(&help, "Release Notes", sel!(openReleaseNotes:), "", mtm);
+    item(&help, "Report a Problem…", sel!(reportProblem:), "", mtm);
+    // Adds the search field that finds menu commands.
+    NSApplication::sharedApplication(mtm).setHelpMenu(Some(&help));
     bar
 }

@@ -4,11 +4,23 @@ use crate::model::{Issue, Snapshot};
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, PoisonError, RwLock};
 use std::time::SystemTime;
 
-/// Applications started from Finder get a minimal PATH, so look in the usual places.
-fn binary() -> PathBuf {
+/// Picked in Settings; `None` looks in the usual places.
+static CHOSEN: RwLock<Option<PathBuf>> = RwLock::new(None);
+
+pub fn set_binary(path: Option<PathBuf>) {
+    *CHOSEN.write().unwrap_or_else(PoisonError::into_inner) = path;
+}
+
+/// Applications started from Finder get a minimal PATH, so look in the usual
+/// places. A chosen file that is gone falls back to them as well.
+pub fn binary() -> PathBuf {
+    let chosen = CHOSEN.read().unwrap_or_else(PoisonError::into_inner);
+    if let Some(path) = chosen.as_ref().filter(|p| p.is_file()) {
+        return path.clone();
+    }
     let home = std::env::var("HOME").unwrap_or_default();
     [
         "/opt/homebrew/bin/bd".to_string(),
@@ -20,6 +32,23 @@ fn binary() -> PathBuf {
     .map(PathBuf::from)
     .find(|p| p.is_file())
     .unwrap_or_else(|| PathBuf::from("bd"))
+}
+
+/// The version line of a `bd` binary, or why it is not one.
+pub fn version(binary: &Path) -> Result<String, String> {
+    let output = Command::new(binary)
+        .arg("version")
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| format!("Cannot run {}: {e}", binary.display()))?;
+    version_line(&String::from_utf8_lossy(&output.stdout))
+        .ok_or_else(|| format!("{} is not bd", binary.display()))
+}
+
+fn version_line(output: &str) -> Option<String> {
+    let line = output.lines().next()?.trim();
+    line.strip_prefix("bd version ")
+        .map(|version| format!("bd {version}"))
 }
 
 fn run(project: &Path, args: &[&str]) -> Result<String, String> {
@@ -115,6 +144,15 @@ mod tests {
         let issues = parse_export(text).unwrap();
         assert_eq!(issues.len(), 1);
         assert_eq!(issues[0].comments[0].text, "c");
+    }
+
+    #[test]
+    fn only_bd_reports_a_bd_version() {
+        let line = version_line("bd version 1.3.2 (Homebrew)\nmore");
+        assert_eq!(line.as_deref(), Some("bd 1.3.2 (Homebrew)"));
+        assert_eq!(version_line("git version 2.50.1"), None);
+        assert_eq!(version_line(""), None);
+        assert!(version(Path::new("/nonexistent/bd")).is_err());
     }
 
     /// Writes to a scratch project only: `BEADS_SCRATCH=<dir> cargo test -- --ignored`.

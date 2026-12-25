@@ -1,19 +1,21 @@
 //! Above the task list: a tile per filter and a segmented progress bar.
 //! Both switch the list to the state that is clicked.
 
-use super::{Controller, widgets};
+use super::{Controller, tips, widgets};
 use crate::model::{Figures, Filter};
 use crate::time;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
-use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
+use objc2::{
+    AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel,
+};
 use objc2_app_kit::{
     NSAccessibility, NSBezierPath, NSButton, NSColor, NSControl, NSCursor, NSEvent, NSFont,
     NSFontAttributeName, NSForegroundColorAttributeName, NSImage, NSStackView, NSStringDrawing,
-    NSUserInterfaceItemIdentification, NSView,
+    NSTrackingArea, NSTrackingAreaOptions, NSUserInterfaceItemIdentification, NSView,
 };
 use objc2_foundation::{NSDictionary, NSPoint, NSRect, NSSize, NSString, ns_string};
-use std::cell::{OnceCell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 
 /// Height of the bar's click target and of the line drawn in it.
 const TARGET: f64 = 16.0;
@@ -27,23 +29,53 @@ const TILES: [Filter; 4] = [
     Filter::Done,
 ];
 
-/// (tasks, colour, command) for each state, left to right.
+/// The states of the bar in the order of the tiles. "To do" is what the queue
+/// tile adds to running and blocked work; deferred tasks have no tile and end
+/// the bar.
+const PARTS: [Filter; 5] = [
+    Filter::ToDo,
+    Filter::InProgress,
+    Filter::Blocked,
+    Filter::Done,
+    Filter::Deferred,
+];
+
+/// How much the other states fade while the pointer is on one of them.
+const FADED: f64 = 0.35;
+
 #[derive(Default)]
-pub struct Parts(RefCell<Vec<(f64, Retained<NSColor>, &'static str)>>);
+pub struct Parts {
+    counts: RefCell<Vec<(Filter, usize)>>,
+    /// The state under the pointer.
+    hover: Cell<Option<Filter>>,
+    /// AppKit does not retain the texts of tool tip areas.
+    tips: RefCell<Vec<Retained<NSString>>>,
+}
+
+fn color(filter: Filter) -> Retained<NSColor> {
+    match filter {
+        Filter::Queue => NSColor::controlAccentColor(),
+        Filter::InProgress => NSColor::systemBlueColor(),
+        Filter::Blocked => NSColor::systemOrangeColor(),
+        Filter::Done => NSColor::systemGreenColor(),
+        Filter::Deferred => NSColor::systemPurpleColor(),
+        Filter::ToDo | Filter::All => NSColor::systemGrayColor(),
+    }
+}
 
 impl Parts {
-    /// Start and width of every non-empty part across `full` points.
-    fn spans(&self, full: f64) -> Vec<(f64, f64, Retained<NSColor>, &'static str)> {
-        let parts = self.0.borrow();
-        let total: f64 = parts.iter().map(|p| p.0).sum();
+    /// State, start and width of every non-empty part across `full` points.
+    fn spans(&self, full: f64) -> Vec<(Filter, f64, f64)> {
+        let counts = self.counts.borrow();
+        let total: usize = counts.iter().map(|p| p.1).sum();
         let mut x = 0.0;
-        parts
+        counts
             .iter()
-            .filter(|p| p.0 > 0.0)
-            .map(|(count, color, command)| {
-                let width = (full * count / total).max(2.0);
+            .filter(|p| p.1 > 0)
+            .map(|&(filter, count)| {
+                let width = (full * count as f64 / total as f64).max(2.0);
                 x += width;
-                (x - width, width, color.clone(), *command)
+                (filter, x - width, width)
             })
             .collect()
     }
@@ -65,8 +97,11 @@ define_class!(
             NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(area, 4.0, 4.0).addClip();
             NSColor::quaternaryLabelColor().setFill();
             NSBezierPath::fillRect(area);
-            for (x, part, color, _) in self.ivars().spans(width) {
-                color.setFill();
+            let hover = self.ivars().hover.get();
+            for (filter, x, part) in self.ivars().spans(width) {
+                let faded = hover.is_some_and(|h| h != filter);
+                let alpha = if faded { FADED } else { 1.0 };
+                color(filter).colorWithAlphaComponent(alpha).setFill();
                 // A hairline gap keeps neighbouring states apart.
                 let size = NSSize::new((part - 1.5).max(1.0), LINE);
                 NSBezierPath::fillRect(NSRect::new(NSPoint::new(x, y), size));
@@ -75,15 +110,30 @@ define_class!(
 
         #[unsafe(method(mouseDown:))]
         fn mouse_down(&self, event: &NSEvent) {
-            let at = self.convertPoint_fromView(event.locationInWindow(), None).x;
-            let spans = self.ivars().spans(self.bounds().size.width);
-            let Some(&(.., command)) = spans.iter().find(|(x, w, ..)| at >= *x && at < x + w)
-            else {
+            let Some(filter) = self.state_at(event) else {
                 return;
             };
-            self.setIdentifier(Some(&NSString::from_str(command)));
+            let command = format!("filter={}", filter.title().to_lowercase());
+            self.setIdentifier(Some(&NSString::from_str(&command)));
             // SAFETY: action and target are the ones set on this control.
             unsafe { self.sendAction_to(self.action(), self.target().as_deref()) };
+        }
+
+        #[unsafe(method(mouseMoved:))]
+        fn mouse_moved(&self, event: &NSEvent) {
+            self.set_hover(self.state_at(event));
+        }
+
+        #[unsafe(method(mouseExited:))]
+        fn mouse_exited(&self, _: &NSEvent) {
+            self.set_hover(None);
+        }
+
+        #[unsafe(method(setFrameSize:))]
+        fn set_frame_size(&self, size: NSSize) {
+            // SAFETY: forwards to the implementation of NSView.
+            let _: () = unsafe { msg_send![super(self), setFrameSize: size] };
+            self.place_tips();
         }
 
         #[unsafe(method(resetCursorRects))]
@@ -103,8 +153,53 @@ impl Bar {
         let this = Self::alloc(mtm).set_ivars(Parts::default());
         // SAFETY: plain NSView init.
         let this: Retained<Self> = unsafe { msg_send![super(this), init] };
-        this.setToolTip(Some(ns_string!("Click a colour to show those tasks")));
+        // SAFETY: the view owns the area and outlives it.
+        let area = unsafe {
+            NSTrackingArea::initWithRect_options_owner_userInfo(
+                NSTrackingArea::alloc(),
+                this.bounds(),
+                NSTrackingAreaOptions::MouseMoved
+                    | NSTrackingAreaOptions::MouseEnteredAndExited
+                    | NSTrackingAreaOptions::ActiveInKeyWindow
+                    | NSTrackingAreaOptions::InVisibleRect,
+                Some(&this),
+                None,
+            )
+        };
+        this.addTrackingArea(&area);
         this
+    }
+
+    fn state_at(&self, event: &NSEvent) -> Option<Filter> {
+        let at = self.convertPoint_fromView(event.locationInWindow(), None).x;
+        self.ivars()
+            .spans(self.bounds().size.width)
+            .into_iter()
+            .find(|(_, x, width)| at >= *x && at < x + width)
+            .map(|(filter, ..)| filter)
+    }
+
+    fn set_hover(&self, filter: Option<Filter>) {
+        if self.ivars().hover.replace(filter) != filter {
+            NSView::setNeedsDisplay(self, true);
+        }
+    }
+
+    /// Every colour explains itself.
+    fn place_tips(&self) {
+        self.removeAllToolTips();
+        let bounds = self.bounds().size;
+        let counts = self.ivars().counts.borrow();
+        let mut texts = Vec::new();
+        for (filter, x, width) in self.ivars().spans(bounds.width) {
+            let count = counts.iter().find(|p| p.0 == filter).map_or(0, |p| p.1);
+            let text = NSString::from_str(&tips::part(filter, count));
+            let area = NSRect::new(NSPoint::new(x, 0.0), NSSize::new(width, bounds.height));
+            // SAFETY: the text is kept in `tips` until the areas are removed.
+            unsafe { self.addToolTipRect_owner_userData(area, &text, std::ptr::null_mut()) };
+            texts.push(text);
+        }
+        *self.ivars().tips.borrow_mut() = texts;
     }
 }
 
@@ -202,7 +297,6 @@ fn tile(
     this.setTitle(ns_string!(""));
     let spoken = NSString::from_str(&format!("{title}: {figure}"));
     this.setAccessibilityLabel(Some(&spoken));
-    this.setToolTip(Some(&spoken));
     this.setIdentifier(Some(&NSString::from_str(command)));
     // SAFETY: the controller outlives its views and answers `run:`.
     unsafe {
@@ -222,22 +316,20 @@ pub fn show(
     filter: Filter,
     c: &Controller,
 ) {
-    let done = NSColor::systemGreenColor();
-    let active = NSColor::systemBlueColor();
-    let blocked = NSColor::systemOrangeColor();
-    let to_do = NSColor::systemGrayColor();
-    let deferred = NSColor::systemPurpleColor();
-    *bar.ivars().0.borrow_mut() = vec![
-        (figures.done as f64, done.clone(), "filter=done"),
-        (
-            figures.in_progress as f64,
-            active.clone(),
-            "filter=in progress",
-        ),
-        (figures.blocked as f64, blocked.clone(), "filter=blocked"),
-        (figures.to_do as f64, to_do.clone(), "filter=to do"),
-        (figures.deferred as f64, deferred.clone(), "filter=deferred"),
-    ];
+    let parts = PARTS.map(|part| {
+        let count = match part {
+            Filter::ToDo => figures.to_do,
+            Filter::InProgress => figures.in_progress,
+            Filter::Blocked => figures.blocked,
+            Filter::Done => figures.done,
+            _ => figures.deferred,
+        };
+        (part, count)
+    });
+    let spoken = parts.map(|(part, count)| format!("{count} {}", part.title().to_lowercase()));
+    bar.setAccessibilityLabel(Some(&NSString::from_str(&spoken.join(", "))));
+    *bar.ivars().counts.borrow_mut() = parts.to_vec();
+    bar.place_tips();
     NSView::setNeedsDisplay(bar, true);
     if let Some(window) = bar.window() {
         window.invalidateCursorRectsForView(bar);
@@ -246,20 +338,19 @@ pub fn show(
     for view in tiles.arrangedSubviews().iter() {
         view.removeFromSuperview();
     }
-    let accent = NSColor::controlAccentColor();
     for (&of, count) in Filter::ALL.iter().zip(counts) {
         // The other states are reached from the bar and get a tile only while shown.
         if !TILES.contains(&of) && of != filter {
             continue;
         }
-        let (icon, color) = match of {
-            Filter::Queue => ("tray.full", &accent),
-            Filter::InProgress => ("circle.lefthalf.filled", &active),
-            Filter::ToDo => ("circle", &to_do),
-            Filter::Blocked => ("lock.fill", &blocked),
-            Filter::Deferred => ("moon.zzz.fill", &deferred),
-            Filter::Done => ("checkmark.circle.fill", &done),
-            Filter::All => ("square.stack", &to_do),
+        let icon = match of {
+            Filter::Queue => "tray.full",
+            Filter::InProgress => "circle.lefthalf.filled",
+            Filter::ToDo => "circle",
+            Filter::Blocked => "lock.fill",
+            Filter::Deferred => "moon.zzz.fill",
+            Filter::Done => "checkmark.circle.fill",
+            Filter::All => "square.stack",
         };
         // Clicking the tile that is already on widens the list to everything.
         let next = match of {
@@ -269,11 +360,22 @@ pub fn show(
         };
         let command = format!("filter={}", next.title().to_lowercase());
         let count = count.to_string();
-        let view = tile(icon, color, &count, of.title(), &command, of == filter, c);
-        if let (Filter::InProgress, Some(age)) = (of, figures.longest) {
-            let tip = format!("Oldest running for {}", time::duration(age));
-            view.setToolTip(Some(&NSString::from_str(&tip)));
-        }
+        let view = tile(
+            icon,
+            &color(of),
+            &count,
+            of.title(),
+            &command,
+            of == filter,
+            c,
+        );
+        let tip = match (of, figures.longest) {
+            (Filter::InProgress, Some(age)) => {
+                Some(format!("Oldest running for {}", time::duration(age)))
+            }
+            _ => tips::meaning(of).map(String::from),
+        };
+        view.setToolTip(tip.map(|t| NSString::from_str(&t)).as_deref());
         tiles.addArrangedSubview(&view);
     }
 }

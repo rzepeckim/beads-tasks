@@ -6,7 +6,7 @@ use objc2_app_kit::NSColor;
 
 pub const STATUSES: [&str; 5] = ["open", "in_progress", "blocked", "deferred", "closed"];
 pub const TYPES: [&str; 6] = ["task", "bug", "feature", "chore", "epic", "decision"];
-const PRIORITIES: [&str; 5] = [
+pub const PRIORITIES: [&str; 5] = [
     "P0 · Urgent",
     "P1 · High",
     "P2 · Medium",

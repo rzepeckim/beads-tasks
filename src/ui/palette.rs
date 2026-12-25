@@ -11,7 +11,7 @@ use objc2::runtime::{AnyObject, Bool, ProtocolObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::*;
 use objc2_foundation::*;
-use std::cell::{OnceCell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::path::PathBuf;
 
 const WIDTH: f64 = 640.0;
@@ -50,6 +50,8 @@ enum Action {
     /// A menu action, sent up the responder chain.
     Send(Sel),
     Filter(String),
+    /// Narrows the list to the typed text.
+    Narrow(String),
     Page(Group),
     New(&'static str),
     Open(PathBuf, String),
@@ -125,6 +127,8 @@ struct Views {
 pub struct Ivars {
     views: OnceCell<Views>,
     content: RefCell<Content>,
+    /// Opened with Find: narrowing the list is the first choice.
+    finding: Cell<bool>,
 }
 
 define_class!(
@@ -312,10 +316,7 @@ impl Palette {
         scroll.setHasVerticalScroller(true);
         scroll.setDocumentView(Some(&table));
 
-        let hint = NSTextField::labelWithString(
-            ns_string!("↑↓ move    ↩ run    ⇥ actions of a task    esc close"),
-            mtm,
-        );
+        let hint = NSTextField::labelWithString(ns_string!("⇥ task actions"), mtm);
         hint.setFont(Some(&NSFont::systemFontOfSize(11.0)));
         hint.setTextColor(Some(&NSColor::secondaryLabelColor()));
 
@@ -385,13 +386,19 @@ impl Palette {
     }
 
     /// Opens over `parent`, or closes when already open.
-    pub fn toggle(&self, controller: &Controller, parent: &NSWindow) {
+    /// `find` starts with a text to narrow the list to, `None` with any search.
+    pub fn toggle(&self, controller: &Controller, parent: &NSWindow, find: Option<&str>) {
         let views = self.views();
         if views.panel.isVisible() {
             self.close();
             return;
         }
+        self.ivars().finding.set(find.is_some());
         self.reset(controller.palette_entries(), None);
+        if let Some(text) = find.filter(|t| !t.is_empty()) {
+            views.field.setStringValue(&NSString::from_str(text));
+            self.refresh();
+        }
         let frame = parent.frame();
         views.panel.setFrameTopLeftPoint(NSPoint::new(
             frame.origin.x + (frame.size.width - WIDTH) / 2.0,
@@ -416,9 +423,7 @@ impl Palette {
         let placeholder = GROUPS
             .iter()
             .find(|g| Some(g.0) == page)
-            .map_or("Jump to a task or command…".to_string(), |g| {
-                format!("{}…", g.1)
-            });
+            .map_or("Search or run…".to_string(), |g| format!("{}…", g.1));
         views
             .field
             .setPlaceholderString(Some(&NSString::from_str(&placeholder)));
@@ -434,8 +439,14 @@ impl Palette {
         let query = self.query();
         {
             let mut content = self.ivars().content.borrow_mut();
-            let Content { entries, lines, .. } = &mut *content;
+            let Content {
+                entries,
+                lines,
+                page,
+            } = &mut *content;
             lines.clear();
+            entries.retain(|e| !matches!(e.action, Action::Narrow(_)));
+            let typed = query.trim();
             if query.trim().is_empty() {
                 let mut group = "";
                 for (index, entry) in entries.iter().enumerate() {
@@ -457,15 +468,30 @@ impl Palette {
                         _ => format!("{} {}", e.title, e.detail),
                     })
                     .collect();
+                if page.is_none() {
+                    lines.push(Line::Item(entries.len()));
+                }
                 lines.extend(
                     search::rank(&query, texts.iter().map(String::as_str), LIMIT)
                         .into_iter()
                         .map(Line::Item),
                 );
+                if page.is_none() {
+                    entries.push(Entry::new(
+                        "",
+                        format!("Show only tasks with “{typed}”"),
+                        "line.3.horizontal.decrease",
+                        Action::Narrow(typed.to_string()),
+                    ));
+                }
             }
         }
         self.views().table.reloadData();
-        self.select_from(0, 1);
+        // The first line narrows the list; a plain search starts at its best match.
+        let results = self.ivars().content.borrow().lines.len();
+        let skip = !query.trim().is_empty() && !self.ivars().finding.get();
+        let on_page = self.ivars().content.borrow().page.is_some();
+        self.select_from(isize::from(skip && !on_page && results > 1), 1);
     }
 
     /// Selects the first item at `row` or beyond, going `direction`.
@@ -599,7 +625,13 @@ impl Palette {
 impl Controller {
     pub(super) fn show_palette(&self) {
         let palette = self.palette();
-        palette.toggle(self, &self.ui().window);
+        palette.toggle(self, &self.ui().window, None);
+    }
+
+    /// The same window, ready to narrow the list.
+    pub(super) fn find(&self) {
+        let text = self.ivars().state.borrow().search.clone();
+        self.palette().toggle(self, &self.ui().window, Some(&text));
     }
 
     pub(super) fn palette(&self) -> Retained<Palette> {
@@ -729,7 +761,11 @@ impl Controller {
                 .typed(),
             );
         }
-        if !self.ivars().state.borrow().rules.is_empty() {
+        let narrowed = {
+            let state = self.ivars().state.borrow();
+            !(state.rules.is_empty() && state.search.is_empty())
+        };
+        if narrowed {
             list.push(Entry::new(
                 go,
                 "Clear filters",
@@ -742,13 +778,13 @@ impl Controller {
                 "Toggle sidebar",
                 "⌃⌘S",
                 "sidebar.left",
-                sel!(toggleSidebar:),
+                sel!(switchSidebar:),
             ),
             (
                 "Toggle details",
                 "⌥⌘I",
                 "sidebar.right",
-                sel!(toggleInspector:),
+                sel!(switchDetails:),
             ),
             ("Back", "⌘[", "chevron.backward", sel!(goBack:)),
             ("Forward", "⌘]", "chevron.forward", sel!(goForward:)),
@@ -1026,7 +1062,7 @@ impl Controller {
         if state.project != index {
             state.project = index;
             state.sprint = None;
-            state.rules.clear();
+            state.clear_filters();
             state.selected = None;
             state.picked.clear();
         }
@@ -1045,6 +1081,7 @@ impl Controller {
                 unsafe { app.sendAction_to_from(selector, None, None) };
             }
             Action::Filter(command) => self.filter_command(&command),
+            Action::Narrow(text) => self.narrow(&text),
             Action::New(kind) => self.compose(kind),
             Action::Open(project, id) => self.open_in(&project, &id),
             Action::Browse(project, sprint) => {

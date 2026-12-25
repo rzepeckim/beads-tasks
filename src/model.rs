@@ -280,6 +280,16 @@ impl Snapshot {
         self.by_id.get(id).map(|&i| &self.issues[i])
     }
 
+    /// Unfinished tasks this one has to wait for.
+    pub fn blockers<'a>(&'a self, issue: &'a Issue) -> impl Iterator<Item = &'a Issue> {
+        issue
+            .dependencies
+            .iter()
+            .filter(|d| d.kind == "blocks")
+            .filter_map(|d| self.get(&d.depends_on_id))
+            .filter(|i| i.status != "closed")
+    }
+
     pub fn queue_position(&self, id: &str) -> Option<usize> {
         self.queue.get(id).copied()
     }

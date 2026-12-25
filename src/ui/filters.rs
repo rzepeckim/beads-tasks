@@ -133,7 +133,7 @@ impl Controller {
                 field.setTextColor(Some(&color));
             }
             // The token already shows the text; rebuilding would end typing.
-            state.rules_drawn = Some(signature(&state.rules));
+            state.rules_drawn = Some(signature(&state.rules, &state.search));
         }
         self.show_issues();
     }
@@ -149,7 +149,7 @@ impl Controller {
                     state.rules.remove(i);
                 }
                 Some(_) => {}
-                None => state.rules.clear(),
+                None => state.clear_filters(),
             }
         }
         self.show_issues();
@@ -302,6 +302,7 @@ impl Controller {
         let view: &NSView = sender;
         let menu = NSMenu::new(self.mtm());
         match (key, rule) {
+            ("search", _) => return self.find(),
             ("new", _) => return drop_down(&self.columns_menu(), view),
             ("column", Some(rule)) => {
                 for column in Column::ALL {
@@ -346,6 +347,12 @@ impl Controller {
         drop_down(&menu, view);
     }
 
+    /// Lists only the tasks that contain `text`, on top of the other filters.
+    pub(super) fn narrow(&self, text: &str) {
+        self.ivars().state.borrow_mut().search = text.trim().to_string();
+        self.show_issues();
+    }
+
     pub(super) fn filter_command(&self, command: &str) {
         let (key, value) = command.split_once('=').unwrap_or((command, ""));
         let (first, second) = value.split_once(SEP).unwrap_or((value, ""));
@@ -362,6 +369,7 @@ impl Controller {
             }
             "remove" => self.remove_rule(value.parse().ok()),
             "clear" => self.remove_rule(None),
+            "unsearch" => self.narrow(""),
             _ => self.change_rule(key, first.parse().unwrap_or(usize::MAX), second),
         }
     }
@@ -408,9 +416,9 @@ impl Controller {
     /// Redraws the bar when the filters changed, and always the match count.
     pub(super) fn show_rules(&self) {
         let stack = &self.ui().rules;
-        let (rules, changed, shown) = {
+        let (rules, search, changed, shown) = {
             let mut state = self.ivars().state.borrow_mut();
-            let now = Some(signature(&state.rules));
+            let now = Some(signature(&state.rules, &state.search));
             let changed = state.rules_drawn != now;
             state.rules_drawn = now;
             let shown = state
@@ -418,8 +426,9 @@ impl Controller {
                 .iter()
                 .filter(|r| matches!(r, Row::Issue(_)))
                 .count();
-            (state.rules.clone(), changed, shown)
+            (state.rules.clone(), state.search.clone(), changed, shown)
         };
+        let narrowed = !rules.is_empty() || !search.is_empty();
         if changed {
             for view in stack.arrangedSubviews().iter() {
                 stack.removeArrangedSubview(&view);
@@ -429,10 +438,13 @@ impl Controller {
             add.setImage(widgets::symbol("line.3.horizontal.decrease").as_deref());
             add.setImagePosition(NSCellImagePosition::ImageLeading);
             stack.addArrangedSubview(&add);
+            if !search.is_empty() {
+                stack.addArrangedSubview(&self.search_token(&search));
+            }
             for (index, rule) in rules.iter().enumerate() {
                 stack.addArrangedSubview(&self.token(index, rule));
             }
-            if !rules.is_empty() {
+            if narrowed {
                 stack.addArrangedSubview(&self.bar_button("Clear", "clear", "Remove all filters"));
             }
             let count = NSTextField::labelWithString(ns_string!(""), self.mtm());
@@ -448,6 +460,8 @@ impl Controller {
         if let Some(count) = count {
             let noun = if shown == 1 { "task" } else { "tasks" };
             count.setStringValue(&NSString::from_str(&format!("{shown} {noun}")));
+            // Without a filter the tiles already say how many there are.
+            count.setHidden(!narrowed);
         }
     }
 
@@ -459,7 +473,7 @@ impl Controller {
         button
     }
 
-    /// Column, operator, value and a remove button on a shared background.
+    /// Column, operator, value and a remove button.
     fn token(&self, index: usize, rule: &Rule) -> Retained<NSBox> {
         let part = |title: &str, key: &str, tip: &str| {
             let button = self.bar_button(title, &format!("{key}={index}"), tip);
@@ -494,11 +508,30 @@ impl Controller {
             field.into_super().into_super()
         };
         let remove = part("", "remove", "Remove this filter");
+        self.boxed(&[&column, &operator, &value], &remove)
+    }
+
+    /// The text the list is narrowed to; clicking it changes the text.
+    fn search_token(&self, search: &str) -> Retained<NSBox> {
+        let text = self.bar_button(&format!("“{search}”"), "search", "Change the text (⌘F)");
+        text.setBordered(false);
+        text.setImage(widgets::symbol("magnifyingglass").as_deref());
+        text.setImagePosition(NSCellImagePosition::ImageLeading);
+        let remove = self.bar_button("", "unsearch", "Remove this filter");
+        remove.setBordered(false);
+        self.boxed(&[&text], &remove)
+    }
+
+    /// Parts of one filter and its remove button on a shared background.
+    fn boxed(&self, parts: &[&NSView], remove: &NSButton) -> Retained<NSBox> {
         remove.setImage(widgets::symbol("xmark").as_deref());
         remove.setImagePosition(NSCellImagePosition::ImageOnly);
         remove.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
-
-        let parts: [&NSView; 4] = [&column, &operator, &value, &remove];
+        let parts: Vec<&NSView> = parts
+            .iter()
+            .copied()
+            .chain([&**remove as &NSView])
+            .collect();
         let row = NSStackView::stackViewWithViews(&NSArray::from_slice(&parts), self.mtm());
         row.setSpacing(8.0);
         // Spare width belongs to the bar, not to a token.
@@ -531,8 +564,9 @@ impl Controller {
     }
 }
 
-fn signature(rules: &[Rule]) -> String {
-    format!("{rules:?}")
+/// Tells whether the bar has to be rebuilt.
+fn signature(rules: &[Rule], search: &str) -> String {
+    format!("{rules:?}{search}")
 }
 
 fn drop_down(menu: &NSMenu, under: &NSView) {

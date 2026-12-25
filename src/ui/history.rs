@@ -132,7 +132,7 @@ impl History {
             origin.setAction(Some(sel!(historyChanged:)));
         }
         let search = NSSearchField::initWithFrame(NSSearchField::alloc(mtm), frame);
-        search.setPlaceholderString(Some(ns_string!("Search changes")));
+        search.setPlaceholderString(Some(ns_string!("Search")));
         unsafe {
             search.setTarget(Some(self));
             search.setAction(Some(sel!(historyChanged:)));

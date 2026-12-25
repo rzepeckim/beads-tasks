@@ -9,7 +9,9 @@
 //!   panel is closed otherwise), `palette`. The palette and sheets are written
 //!   next to the window.
 //! - `BEADS_SNAPSHOT_QUERY=text` types into the palette.
-//! - `BEADS_SNAPSHOT_STEP=n` opens the tour at a step; `try` runs its demo.
+//! - `BEADS_SNAPSHOT_STEP=n` opens the tour at a step, or a settings pane;
+//!   `try` runs the demo of the step, `check` clicks through the settings,
+//!   `menus` lists the menu bar.
 //! - `BEADS_APPEARANCE=light|dark` overrides the system appearance.
 
 use super::Controller;
@@ -37,7 +39,7 @@ pub fn schedule(controller: &Controller) {
             .setAppearance(NSAppearance::appearanceNamed(name).as_deref());
     }
     // Loading takes a moment; the second timer lets the changes settle.
-    for delay in [7.0, 9.0] {
+    for delay in [3.0, 4.5] {
         unsafe {
             NSTimer::scheduledTimerWithTimeInterval_target_selector_userInfo_repeats(
                 delay,
@@ -131,13 +133,29 @@ fn stage(controller: &Controller, has: &dyn Fn(&str) -> bool) {
         }
     }
     if has("palette") {
-        controller.show_palette();
+        if has("find") {
+            controller.narrow("offline");
+            controller.find();
+        } else {
+            controller.show_palette();
+        }
         if let Ok(query) = std::env::var("BEADS_SNAPSHOT_QUERY") {
             controller.palette().type_text(&query);
         }
     }
     if has("settings") {
         controller.show_settings();
+        if let Some(preferences) = controller.ivars().preferences.get() {
+            let pane = std::env::var("BEADS_SNAPSHOT_STEP").ok();
+            let pane = pane.and_then(|s| s.parse().ok()).unwrap_or(0);
+            preferences.tabs.setSelectedTabViewItemIndex(pane);
+            if has("check") {
+                check_settings(controller, &preferences.tabs);
+            }
+        }
+    }
+    if has("menus") {
+        print_menus(controller);
     }
     if has("activity") {
         controller.show_activity();
@@ -177,6 +195,69 @@ fn stage(controller: &Controller, has: &dyn Fn(&str) -> bool) {
             && let Some(button) = sheet.contentView().and_then(|v| find_button(&v, "Cancel"))
         {
             unsafe { button.performClick(None) };
+        }
+    }
+}
+
+/// Clicks through the settings and reports whether the main window followed.
+fn check_settings(controller: &Controller, tabs: &NSTabViewController) {
+    let panes: Vec<_> = tabs
+        .tabViewItems()
+        .iter()
+        .filter_map(|item| item.viewController(controller.mtm()))
+        .map(|pane| pane.view())
+        .collect();
+    let click = |title: &str| match panes.iter().find_map(|v| find_button(v, title)) {
+        Some(button) => unsafe { button.performClick(None) },
+        None => eprintln!("FAIL: no button {title}"),
+    };
+    let report = |what: &str, ok: bool| {
+        eprintln!("{}: {what}", if ok { "ok" } else { "FAIL" });
+    };
+    let table = &controller.ui().table;
+    let sprint = table.tableColumnWithIdentifier(ns_string!("sprint"));
+    let sprint = sprint.expect("sprint column");
+    let badge = || {
+        NSApplication::sharedApplication(controller.mtm())
+            .dockTile()
+            .badgeLabel()
+            .is_some()
+    };
+    report("the badge starts on", badge());
+    click("Show the number of running tasks");
+    report("the badge can be turned off", !badge());
+    click("Sprint");
+    report("a column hides", sprint.isHidden());
+    click("Progress bar above the list");
+    report("the progress bar hides", controller.ui().bar.isHidden());
+    click("Ask before changing several tasks");
+    report(
+        "the bulk question is off",
+        !controller.settings().confirm_bulk,
+    );
+    click("Restore Defaults");
+    report(
+        "defaults come back",
+        badge()
+            && !sprint.isHidden()
+            && !controller.ui().bar.isHidden()
+            && controller.settings().confirm_bulk,
+    );
+}
+
+/// Lists the menus as the user would see them.
+fn print_menus(controller: &Controller) {
+    eprintln!("key window: {}", controller.ui().window.isKeyWindow());
+    if let Some(bar) = NSApplication::sharedApplication(controller.mtm()).mainMenu() {
+        for menu in bar.itemArray().iter().filter_map(|i| i.submenu()) {
+            menu.update();
+            let titles: Vec<String> = menu
+                .itemArray()
+                .iter()
+                .filter(|i| !i.isHidden())
+                .map(|i| format!("{}{}", i.title(), if i.isEnabled() { "" } else { " (off)" }))
+                .collect();
+            eprintln!("menu {}: {}", menu.title(), titles.join(" | "));
         }
     }
 }
