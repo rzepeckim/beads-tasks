@@ -56,14 +56,14 @@ HARBOR = [
 
 API = [
     ("a1", "Order service schema", "task", 1, "closed", 1, 1, 24, {}),
-    ("a2", "Token refresh endpoint", "feature", 1, "closed", 1, 3, 20, {}),
-    ("b1", "Rate limit the public catalogue", "task", 2, "in_progress", 2, 1, 4, {}),
+    ("a2", "Token refresh endpoint", "feature", 1, "closed", 1, 3, 1, {}),
+    ("b1", "Rate limit the public catalogue", "task", 2, "in_progress", 2, 1, 0.15, {}),
     ("b2", "Idempotency keys for payments", "feature", 1, "open", 2, 3, 3, {}),
     ("b3", "Nightly export of shipped orders", "chore", 3, "open", 2, None, 3, {}),
 ]
 
 WEB = [
-    ("a1", "Landing page rewrite", "task", 2, "closed", 1, 2, 18, {}),
+    ("a1", "Landing page rewrite", "task", 2, "closed", 1, 2, 1, {}),
     ("a2", "Checkout form validation", "bug", 1, "open", 2, 2, 2, {}),
     ("a3", "Pricing page experiment", "feature", 3, "open", 2, None, 2, {}),
 ]
