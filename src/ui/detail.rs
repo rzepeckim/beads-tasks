@@ -277,15 +277,19 @@ fn section(text: Text, content: &Content, into: &NSStackView, fields: &mut Field
 
         let cancel = widgets::button("Cancel", None, "cancel", c);
         cancel.setKeyEquivalent(ns_string!("\u{1b}"));
-        let save = widgets::button("Save  ⌘↩", None, "save", c);
+        let save = widgets::button("Save", None, "save", c);
         save.setKeyEquivalent(ns_string!("\r"));
         save.setKeyEquivalentModifierMask(NSEventModifierFlags::Command);
+        save.setToolTip(Some(ns_string!("⌘↩")));
         save.setBezelColor(Some(&NSColor::controlAccentColor()));
         into.addArrangedSubview(&widgets::row(&[&save, &cancel], 8.0, c));
         fields.editor = Some(view);
         return;
     }
-    let edit = widgets::link("Edit", Some("pencil"), &format!("edit={}", text.flag()), c);
+    let edit = widgets::link("", Some("pencil"), &format!("edit={}", text.flag()), c);
+    let what = NSString::from_str(&format!("Edit {}", text.title().to_lowercase()));
+    edit.setToolTip(Some(&what));
+    edit.setAccessibilityLabel(Some(&what));
     widgets::add_wide(into, &widgets::row(&[&name, &edit], 8.0, c));
     widgets::add_wide(into, &widgets::paragraph(value.trim_end(), c));
 }
@@ -441,10 +445,7 @@ fn history(content: &Content, into: &NSStackView, fields: &mut Fields, c: &Contr
         && let Some(last) = events.first().map(|e| e.at)
         && last <= now
     {
-        list.addArrangedSubview(&gap(
-            &format!("{} ago · still in progress", time::duration(now - last)),
-            c,
-        ));
+        list.addArrangedSubview(&gap(&format!("{} ago", time::duration(now - last)), c));
     }
     let mut newer: Option<i64> = None;
     for event in events {

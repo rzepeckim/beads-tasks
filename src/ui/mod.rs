@@ -17,6 +17,7 @@ mod settings;
 #[cfg(debug_assertions)]
 mod snapshot;
 mod table;
+mod tips;
 mod views;
 mod widgets;
 
@@ -33,23 +34,26 @@ use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_se
 use objc2_app_kit::*;
 use objc2_foundation::NSBundle;
 use objc2_foundation::*;
-use settings::{OPEN_WITH, Settings, SettingsWindow};
+use settings::{HIDDEN_KEY, OPEN_WITH, Settings, SettingsWindow};
 use std::cell::{Cell, OnceCell, RefCell};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 use widgets::symbol;
 
 const PROJECTS_KEY: &str = "projects";
+const LOG_FILE: &str = "activity.jsonl";
 const SEARCH_ITEM: &str = "search";
 const REFRESH_ITEM: &str = "refresh";
 const NEW_ITEM: &str = "new";
-const HIDDEN_KEY: &str = "hiddenColumns";
 const HISTORY_ITEM: &str = "history";
 const PATH_ITEM: &str = "path";
 const NAV_ITEM: &str = "navigate";
 /// Where the previous version of the app kept its settings.
 const BUNDLE_ID: &str = "io.github.rzepeckim.beads-tasks";
 const OLD_DOMAIN: &str = "local.beads-viewer";
+const HELP_URL: &str = "https://rzepeckim.github.io/beads-tasks/guide.html";
+const RELEASES_URL: &str = "https://rzepeckim.github.io/beads-tasks/releases.html";
+const ISSUES_URL: &str = "https://github.com/rzepeckim/beads-tasks/issues";
 
 struct Project {
     path: PathBuf,
@@ -75,6 +79,16 @@ impl Project {
 
     fn name(&self) -> String {
         folder_name(&self.path)
+    }
+
+    /// Where the project is and what the number next to it counts.
+    fn tip(&self) -> String {
+        let path = self.path.to_string_lossy();
+        match (&self.error, &self.snapshot) {
+            (Some(error), _) => format!("{path}\n{error}"),
+            (None, Some(snapshot)) => format!("{path}\n{} unfinished", snapshot.unfinished()),
+            (None, None) => path.into_owned(),
+        }
     }
 }
 
@@ -105,6 +119,7 @@ struct Node {
     title: String,
     /// Symbol of a sprint row.
     icon: &'static str,
+    tip: String,
     children: Vec<Node>,
 }
 
@@ -148,6 +163,11 @@ impl State {
         }
     }
 
+    fn clear_filters(&mut self) {
+        self.rules.clear();
+        self.search.clear();
+    }
+
     fn snapshot(&self) -> Option<&Snapshot> {
         self.projects.get(self.project)?.snapshot.as_ref()
     }
@@ -170,7 +190,8 @@ struct Ui {
     empty: Retained<NSTextField>,
     inspector: Retained<NSScrollView>,
     document: Retained<views::Flipped>,
-    search: Retained<NSSearchToolbarItem>,
+    /// Opens the palette, the one place to search and to run commands.
+    search: Retained<NSButton>,
     path: Retained<NSPathControl>,
     rules: Retained<NSStackView>,
     nav: Retained<NSSegmentedControl>,
@@ -229,6 +250,7 @@ define_class!(
         fn did_finish_launching(&self, _: &NSNotification) {
             self.build_window();
             self.migrate_defaults();
+            bd::set_binary(settings::chosen_bd());
             self.restore_projects();
             #[cfg(debug_assertions)]
             snapshot::schedule(self);
@@ -584,22 +606,64 @@ define_class!(
             }
         }
 
+        #[unsafe(method(settingsColumn:))]
+        fn settings_column(&self, sender: &NSButton) {
+            if let Some(id) = sender.identifier() {
+                self.hide_column(&id, sender.state() != NSControlStateValueOn);
+            }
+        }
+
+        #[unsafe(method(restoreSettings:))]
+        fn restore_settings(&self, _: Option<&AnyObject>) {
+            Settings::forget();
+            self.apply_hidden_columns();
+            self.bd_changed();
+        }
+
+        #[unsafe(method(chooseBd:))]
+        fn choose_bd_action(&self, _: Option<&AnyObject>) {
+            self.pick_bd();
+        }
+
+        #[unsafe(method(automaticBd:))]
+        fn automatic_bd(&self, _: Option<&AnyObject>) {
+            settings::choose_bd(None);
+            self.bd_changed();
+        }
+
+        #[unsafe(method(revealLog:))]
+        fn reveal_log(&self, _: Option<&AnyObject>) {
+            let folder = support_dir();
+            let log = folder.join(LOG_FILE);
+            // Nothing is written before the first edit, so there may be no file yet.
+            let _ = std::fs::create_dir_all(&folder);
+            show_in_finder(if log.exists() { &log } else { &folder });
+        }
+
+        #[unsafe(method(openHelp:))]
+        fn open_help(&self, _: Option<&AnyObject>) {
+            open_page(HELP_URL);
+        }
+
+        #[unsafe(method(openReleaseNotes:))]
+        fn open_release_notes(&self, _: Option<&AnyObject>) {
+            open_page(RELEASES_URL);
+        }
+
+        #[unsafe(method(reportProblem:))]
+        fn report_problem(&self, _: Option<&AnyObject>) {
+            open_page(ISSUES_URL);
+        }
+
         #[cfg(debug_assertions)]
         #[unsafe(method(writeSnapshot:))]
         fn write_snapshot(&self, _: &NSTimer) {
             snapshot::write(self);
         }
 
-        #[unsafe(method(searchChanged:))]
-        fn search_changed(&self, _: Option<&AnyObject>) {
-            let search = self.ui().search.searchField().stringValue().to_string();
-            self.ivars().state.borrow_mut().search = search;
-            self.show_issues();
-        }
-
         #[unsafe(method(focusSearch:))]
         fn focus_search(&self, _: Option<&AnyObject>) {
-            self.ui().search.beginSearchInteraction();
+            self.find();
         }
 
         /// Reached through the responder chain when the table has the focus.
@@ -846,11 +910,33 @@ define_class!(
                 sel!(editDescription:),
                 sel!(closeTasks:),
                 sel!(deleteTasks:),
+                sel!(chooseStatus:),
+                sel!(choosePriority:),
             ];
+            for (switch, pane, name) in [
+                (sel!(switchSidebar:), 0, "Sidebar"),
+                (sel!(switchDetails:), 2, "Details"),
+            ] {
+                if action == Some(switch) {
+                    let hidden = self.pane(pane).is_some_and(|p| p.isCollapsed());
+                    let verb = if hidden { "Show" } else { "Hide" };
+                    item.setTitle(&NSString::from_str(&format!("{verb} {name}")));
+                }
+            }
             if action.is_some_and(|a| on_tasks.contains(&a)) {
                 return (!self.is_typing() && !self.picked().is_empty()).into();
             }
             true
+        }
+
+        #[unsafe(method(switchSidebar:))]
+        fn switch_sidebar(&self, _: Option<&AnyObject>) {
+            self.switch_pane(0);
+        }
+
+        #[unsafe(method(switchDetails:))]
+        fn switch_details(&self, _: Option<&AnyObject>) {
+            self.switch_pane(2);
         }
 
         #[unsafe(method(showMainWindow:))]
@@ -859,6 +945,19 @@ define_class!(
         }
     }
 );
+
+/// Opens the browser; the app itself stays offline.
+fn open_page(address: &str) {
+    if let Some(url) = NSURL::URLWithString(&NSString::from_str(address)) {
+        NSWorkspace::sharedWorkspace().openURL(&url);
+    }
+}
+
+fn show_in_finder(path: &Path) {
+    let url = NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
+    NSWorkspace::sharedWorkspace()
+        .activateFileViewerSelectingURLs(&NSArray::from_retained_slice(&[url]));
+}
 
 fn toolbar_items() -> Retained<NSArray<NSString>> {
     unsafe {
@@ -877,6 +976,13 @@ fn toolbar_items() -> Retained<NSArray<NSString>> {
             NSToolbarToggleInspectorItemIdentifier,
         ])
     }
+}
+
+fn hidden_columns() -> Vec<String> {
+    NSUserDefaults::standardUserDefaults()
+        .stringArrayForKey(&NSString::from_str(HIDDEN_KEY))
+        .map(|list| list.iter().map(|s| s.to_string()).collect())
+        .unwrap_or_default()
 }
 
 /// Folders being dragged that hold a beads project.
@@ -904,9 +1010,26 @@ impl Controller {
         settings
     }
 
+    /// Sidebar, list and details, from left to right.
+    fn pane(&self, index: usize) -> Option<Retained<NSSplitViewItem>> {
+        let split = self.ui().window.contentViewController()?;
+        let split = split.downcast::<NSSplitViewController>().ok()?;
+        split.splitViewItems().iter().nth(index)
+    }
+
+    /// Unlike the stock actions this also works while another window is active.
+    fn switch_pane(&self, index: usize) {
+        self.show_window();
+        if let Some(pane) = self.pane(index) {
+            pane.animator().setCollapsed(!pane.isCollapsed());
+        }
+    }
+
     fn apply_settings(&self) {
         let settings = self.settings();
         settings.apply_appearance(&NSApplication::sharedApplication(self.mtm()));
+        self.ui().table.setRowHeight(settings.row_height());
+        self.update_badge();
         self.show_issues();
     }
 
@@ -914,8 +1037,67 @@ impl Controller {
         let preferences = self
             .ivars()
             .preferences
-            .get_or_init(|| SettingsWindow::new(self.settings(), self, self.mtm()));
+            .get_or_init(|| SettingsWindow::new(self, self.mtm()));
+        self.sync_settings();
+        self.describe_bd();
         preferences.window.makeKeyAndOrderFront(None);
+    }
+
+    /// Brings the settings window in line with what is stored.
+    fn sync_settings(&self) {
+        let settings = Settings::load();
+        self.ivars().settings.set(Some(settings));
+        if let Some(preferences) = self.ivars().preferences.get() {
+            preferences.show(&settings, &hidden_columns());
+        }
+    }
+
+    /// Names the `bd` in use. Running it takes a moment, so not on this thread.
+    fn describe_bd(&self) {
+        std::thread::spawn(|| {
+            let binary = bd::binary();
+            let text = match bd::version(&binary) {
+                Ok(version) => format!("{version}\n{}", binary.display()),
+                Err(error) => format!("{error}\nInstall it with: brew install beads"),
+            };
+            DispatchQueue::main().exec_async(move || {
+                with_controller(|c| {
+                    if let Some(preferences) = c.ivars().preferences.get() {
+                        preferences.show_bd(&text);
+                    }
+                });
+            });
+        });
+    }
+
+    /// Another `bd`, or all settings back to their defaults.
+    fn bd_changed(&self) {
+        bd::set_binary(settings::chosen_bd());
+        self.sync_settings();
+        self.apply_settings();
+        self.describe_bd();
+        let count = self.ivars().state.borrow().projects.len();
+        (0..count).for_each(|i| self.load(i));
+    }
+
+    fn pick_bd(&self) {
+        let panel = NSOpenPanel::openPanel(self.mtm());
+        panel.setShowsHiddenFiles(true);
+        panel.setMessage(Some(ns_string!("Choose the bd command line tool")));
+        panel.setPrompt(Some(ns_string!("Use")));
+        if panel.runModal() != NSModalResponseOK {
+            return;
+        }
+        let Some(path) = panel.URL().and_then(|url| url.path()) else {
+            return;
+        };
+        let path = PathBuf::from(path.to_string());
+        if let Err(error) = bd::version(&path) {
+            dialogs::error("This is not the bd command", &error, self);
+            return;
+        }
+        settings::choose_bd(Some(&path));
+        self.bd_changed();
     }
 
     /// A sprint is browsed as a whole, a project opens in the preferred view.
@@ -959,10 +1141,7 @@ impl Controller {
     }
 
     fn apply_hidden_columns(&self) {
-        let hidden: Vec<String> = NSUserDefaults::standardUserDefaults()
-            .stringArrayForKey(&NSString::from_str(HIDDEN_KEY))
-            .map(|list| list.iter().map(|s| s.to_string()).collect())
-            .unwrap_or_default();
+        let hidden = hidden_columns();
         for column in self.ui().table.tableColumns().iter() {
             column.setHidden(hidden.contains(&column.identifier().to_string()));
         }
@@ -994,7 +1173,7 @@ impl Controller {
     /// Appends to the activity log and refreshes the window if it is open.
     fn record(&self, entries: Vec<Entry>) {
         // A log that cannot be written must not get in the way of the edit.
-        if let Err(error) = journal::append(&support_dir().join("activity.jsonl"), &entries) {
+        if let Err(error) = journal::append(&support_dir().join(LOG_FILE), &entries) {
             eprintln!("activity log: {error}");
         }
         if let Some(activity) = self.ivars().activity.get()
@@ -1014,10 +1193,7 @@ impl Controller {
             .filter_map(|p| p.snapshot.as_ref().map(|s| (p.name(), s)))
             .flat_map(|(name, snapshot)| journal::from_project(&name, snapshot))
             .collect();
-        activity.set_entries(
-            project,
-            journal::load(&support_dir().join("activity.jsonl")),
-        );
+        activity.set_entries(project, journal::load(&support_dir().join(LOG_FILE)));
     }
 
     fn show_activity(&self) {
@@ -1047,7 +1223,7 @@ impl Controller {
             if let Some(index) = found {
                 state.project = index;
                 state.sprint = None;
-                state.rules.clear();
+                state.clear_filters();
             }
             found
         };
@@ -1065,16 +1241,23 @@ impl Controller {
         else {
             return;
         };
-        let table = &self.ui().table;
-        let Some(column) = table.tableColumnWithIdentifier(&identifier) else {
+        let Some(column) = self.ui().table.tableColumnWithIdentifier(&identifier) else {
             return;
         };
-        column.setHidden(!column.isHidden());
+        self.hide_column(&identifier, !column.isHidden());
         item.setState(if column.isHidden() {
             NSControlStateValueOff
         } else {
             NSControlStateValueOn
         });
+    }
+
+    fn hide_column(&self, identifier: &NSString, hide: bool) {
+        let table = &self.ui().table;
+        let Some(column) = table.tableColumnWithIdentifier(identifier) else {
+            return;
+        };
+        column.setHidden(hide);
         table.sizeToFit();
         let hidden: Vec<Retained<NSString>> = table
             .tableColumns()
@@ -1087,6 +1270,7 @@ impl Controller {
             NSUserDefaults::standardUserDefaults()
                 .setObject_forKey(Some(&array), &NSString::from_str(HIDDEN_KEY));
         }
+        self.sync_settings();
     }
 
     fn new(mtm: MainThreadMarker) -> Retained<Self> {
@@ -1213,13 +1397,20 @@ impl Controller {
         }
         self.target(&nav, sel!(navigate:));
 
-        let search = NSSearchToolbarItem::initWithItemIdentifier(
-            NSSearchToolbarItem::alloc(mtm),
-            &NSString::from_str(SEARCH_ITEM),
-        );
-        let field = search.searchField();
-        field.setPlaceholderString(Some(ns_string!("Search this list")));
-        self.target(&field, sel!(searchChanged:));
+        let search = unsafe {
+            NSButton::buttonWithTitle_target_action(
+                ns_string!("Search or run"),
+                Some(self),
+                Some(sel!(showPalette:)),
+                mtm,
+            )
+        };
+        search.setImage(symbol("magnifyingglass").as_deref());
+        search.setImagePosition(NSCellImagePosition::ImageLeading);
+        search.setAlignment(NSTextAlignment::Left);
+        search.setBordered(false);
+        search.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+        search.setToolTip(Some(ns_string!("⌘K, or ⌘F to narrow this list")));
 
         let ui = Ui {
             window: window.clone(),
@@ -1316,7 +1507,33 @@ impl Controller {
                 item.setMenu(&self.new_menu());
                 Some(item.into_super())
             }
-            SEARCH_ITEM => Some(self.ui().search.clone().into_super()),
+            SEARCH_ITEM => {
+                let item =
+                    NSToolbarItem::initWithItemIdentifier(NSToolbarItem::alloc(mtm), identifier);
+                item.setLabel(ns_string!("Search or run"));
+                let search = &self.ui().search;
+                let holder = NSView::new(mtm);
+                search.setTranslatesAutoresizingMaskIntoConstraints(false);
+                holder.addSubview(search);
+                widgets::pin(&[
+                    search
+                        .leadingAnchor()
+                        .constraintEqualToAnchor_constant(&holder.leadingAnchor(), 12.0),
+                    search
+                        .trailingAnchor()
+                        .constraintEqualToAnchor_constant(&holder.trailingAnchor(), -12.0),
+                    search
+                        .heightAnchor()
+                        .constraintEqualToAnchor(&holder.heightAnchor()),
+                    search
+                        .centerYAnchor()
+                        .constraintEqualToAnchor(&holder.centerYAnchor()),
+                    search.widthAnchor().constraintEqualToConstant(170.0),
+                    holder.heightAnchor().constraintEqualToConstant(30.0),
+                ]);
+                item.setView(Some(&holder));
+                Some(item)
+            }
             REFRESH_ITEM => {
                 let item =
                     NSToolbarItem::initWithItemIdentifier(NSToolbarItem::alloc(mtm), identifier);
@@ -1453,9 +1670,7 @@ impl Controller {
         else {
             return;
         };
-        let url = NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
-        NSWorkspace::sharedWorkspace()
-            .activateFileViewerSelectingURLs(&NSArray::from_retained_slice(&[url]));
+        show_in_finder(&path);
     }
 
     fn clicked_project(&self) -> Option<usize> {
@@ -1484,7 +1699,7 @@ impl Controller {
             return;
         };
         let question = format!("Remove {name} from the list?");
-        let detail = "The folder and its tasks stay on disk. You can add it again with ⌘O.";
+        let detail = "The folder and its tasks stay on disk.";
         if !dialogs::confirm(&question, detail, "Remove", self) {
             return;
         }
@@ -1581,7 +1796,8 @@ impl Controller {
             .filter_map(|p| p.snapshot.as_ref())
             .map(|s| s.in_progress(None).len())
             .sum();
-        let text = (running > 0).then(|| NSString::from_str(&running.to_string()));
+        let shown = running > 0 && self.settings().badge;
+        let text = shown.then(|| NSString::from_str(&running.to_string()));
         NSApplication::sharedApplication(self.mtm())
             .dockTile()
             .setBadgeLabel(text.as_deref());
@@ -1619,14 +1835,16 @@ impl Controller {
                     sprint: None,
                     title: project.name(),
                     icon: "folder",
+                    tip: project.tip(),
                     children: project
                         .snapshot
                         .iter()
                         .flat_map(Snapshot::sprints)
-                        .map(|sprint| (sprint_icon(&sprint), sprint))
+                        .map(|sprint| (sprint_icon(&sprint), tips::sprint(&sprint), sprint))
                         .map(
                             |(
                                 icon,
+                                tip,
                                 Sprint {
                                     label, done, total, ..
                                 },
@@ -1639,6 +1857,7 @@ impl Controller {
                                 title: format!("{label}  {done}/{total}"),
                                 sprint: Some(label),
                                 icon,
+                                tip,
                                 children: Vec::new(),
                             },
                         )
@@ -1733,7 +1952,7 @@ impl Controller {
                 image.setContentTintColor(Some(&NSColor::systemBlueColor()));
             }
         }
-        cell.setToolTip(Some(&NSString::from_str(&project.path.to_string_lossy())));
+        cell.setToolTip(Some(&NSString::from_str(&node.tip)));
         cell.into_super()
     }
 
@@ -1798,7 +2017,7 @@ impl Controller {
                 Some(p) if p.snapshot.is_none() => {
                     p.error.clone().unwrap_or_else(|| "Loading…".into())
                 }
-                Some(_) if rows.is_empty() && !rules.is_empty() => {
+                Some(_) if rows.is_empty() && !(rules.is_empty() && search.is_empty()) => {
                     "No tasks match the filters".into()
                 }
                 Some(_) if rows.is_empty() => "No tasks in this view".into(),
@@ -1915,7 +2134,7 @@ impl Controller {
                     detail::Fields::default(),
                 ),
                 _ => (
-                    detail::placeholder("Select a task to see its details.", self),
+                    detail::placeholder("No selection", self),
                     detail::Fields::default(),
                 ),
             }
@@ -1971,13 +2190,8 @@ impl Controller {
             {
                 let mut state = self.ivars().state.borrow_mut();
                 state.sprint = None;
-                state.search.clear();
-                state.rules.clear();
+                state.clear_filters();
             }
-            self.ui()
-                .search
-                .searchField()
-                .setStringValue(ns_string!(""));
             self.set_filter(Filter::All);
             self.rebuild_sidebar();
         }
@@ -2027,7 +2241,7 @@ impl Controller {
             if state.project != index {
                 state.project = index;
                 state.sprint = None;
-                state.rules.clear();
+                state.clear_filters();
             }
             place
         };
@@ -2100,6 +2314,8 @@ impl Controller {
                 NSColor::labelColor()
             };
             label.setTextColor(Some(&color));
+            // The full text appears over a cell that cuts it off.
+            label.setAllowsExpansionToolTips(true);
             if name == "title" {
                 // Cells are reused, so the weight is set for every row.
                 let font = if active {
@@ -2115,12 +2331,8 @@ impl Controller {
             image.setImage(symbol(icon).as_deref());
             image.setContentTintColor(Some(&color));
         }
-        let tooltip = if name == "status" {
-            detail::status_label(&issue.status).to_string()
-        } else {
-            issue.title.clone()
-        };
-        cell.setToolTip(Some(&NSString::from_str(&tooltip)));
+        let tip = tips::cell(&name, snapshot, issue);
+        cell.setToolTip(tip.map(|t| NSString::from_str(&t)).as_deref());
         Some(cell.into_super())
     }
 }
@@ -2146,6 +2358,16 @@ pub fn run() {
     });
     app.setDelegate(Some(ProtocolObject::from_ref(&*controller)));
     app.setActivationPolicy(NSApplicationActivationPolicy::Regular);
+    // Tool tips carry real information here, so they come sooner than usual.
+    let delay: Retained<NSNumber> = NSNumber::new_i32(300);
+    unsafe {
+        NSUserDefaults::standardUserDefaults().registerDefaults(&NSDictionary::from_slices(
+            &[ns_string!("NSInitialToolTipDelay")],
+            &[&*delay as &AnyObject],
+        ));
+    }
+    // One window per purpose, so no tab commands in the View menu.
+    NSWindow::setAllowsAutomaticWindowTabbing(false, mtm);
     app.setMainMenu(Some(&views::main_menu(mtm)));
     #[allow(deprecated)]
     app.activateIgnoringOtherApps(true);

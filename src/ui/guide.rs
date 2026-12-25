@@ -68,9 +68,9 @@ const STEPS: [Step; 7] = [
     },
     Step {
         spot: Spot::Search,
-        title: "Search here, ⌘K everywhere",
-        text: "This field narrows the list. ⌘K jumps to a task of any project \
-               and runs any command.",
+        title: "Search or run",
+        text: "⌘K finds a task of any project and runs any command. ⌘F narrows \
+               this list to what you type.",
         demo: Some("Open ⌘K"),
     },
     Step {
@@ -114,11 +114,7 @@ impl Controller {
             Spot::List => (ui.table.clone().into_super().into_super(), NSRectEdge::MinY),
             Spot::Details => (ui.inspector.clone().into_super(), NSRectEdge::MinX),
             Spot::Search => (
-                ui.search
-                    .searchField()
-                    .into_super()
-                    .into_super()
-                    .into_super(),
+                ui.search.clone().into_super().into_super(),
                 NSRectEdge::MinY,
             ),
             Spot::Path => (ui.path.clone().into_super().into_super(), NSRectEdge::MinY),

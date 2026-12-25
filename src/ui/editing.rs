@@ -232,7 +232,7 @@ impl Controller {
         };
         if let Some(holder) = claimed_by {
             let question = format!("{holder} is working on {id}");
-            let detail = "Changing the assignee takes the task away from them.";
+            let detail = "";
             if !dialogs::confirm(&question, detail, "Change Assignee", self) {
                 self.redraw_soon();
                 return;
@@ -455,7 +455,7 @@ impl Controller {
             [id] => format!("Delete {id}?"),
             _ => format!("Delete {} tasks?", ids.len()),
         };
-        let detail = "The task and its links are removed for good. This cannot be undone.";
+        let detail = "This cannot be undone.";
         if !dialogs::confirm(&question, detail, "Delete", self) {
             return;
         }

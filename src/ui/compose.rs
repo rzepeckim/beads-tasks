@@ -111,7 +111,7 @@ impl Controller {
             (scroll, text)
         };
 
-        let title = field("What needs to be done?");
+        let title = field("");
         title.setFont(Some(&NSFont::systemFontOfSize(15.0)));
         let (description_box, description) = area(96.0);
         let kinds = choices::types(kind);
@@ -136,7 +136,7 @@ impl Controller {
             sprint_popup.setTarget(Some(self));
             sprint_popup.setAction(Some(sel!(formSprintChanged:)));
         }
-        let sprint_name = field("Sprint name, for example s04");
+        let sprint_name = field("s04");
         let move_picked = unsafe {
             NSButton::checkboxWithTitle_target_action(
                 &NSString::from_str(&match picked.len() {
@@ -149,15 +149,15 @@ impl Controller {
             )
         };
         move_picked.setState(NSControlStateValueOff);
-        let assignee = field("Name");
+        let assignee = field("");
         let labels = field("Comma separated");
         let (acceptance_box, acceptance) = area(56.0);
         let (design_box, design) = area(56.0);
         let (notes_box, notes) = area(56.0);
         let due = field("tomorrow, +3d or 2027-01-15");
-        let defer = field("Hide from the queue until");
-        let parent = field("Task ID of the epic or parent");
-        let depends = field("Task IDs this one waits for, comma separated");
+        let defer = field("tomorrow, +3d or 2027-01-15");
+        let parent = field("Task ID");
+        let depends = field("Task IDs, comma separated");
 
         let empty: Retained<NSView> = NSGridCell::emptyContentView(mtm);
         let grid = NSGridView::gridViewWithNumberOfColumns_rows(2, 0, mtm);
@@ -174,13 +174,6 @@ impl Controller {
         row("Sprint", &sprint_popup);
         let sprint_start = grid.numberOfRows();
         row("New sprint", &sprint_name);
-        let note = NSTextField::wrappingLabelWithString(
-            ns_string!("A sprint exists through its tasks, so this one is the first."),
-            mtm,
-        );
-        note.setFont(Some(&NSFont::systemFontOfSize(11.0)));
-        note.setTextColor(Some(&NSColor::secondaryLabelColor()));
-        row("", &note);
         row(
             "",
             if picked.is_empty() {
@@ -275,9 +268,7 @@ impl Controller {
         create.setBezelColor(Some(&NSColor::controlAccentColor()));
         let cancel = button("Cancel", sel!(formCancel:));
         cancel.setKeyEquivalent(ns_string!("\u{1b}"));
-        let shortcut = NSTextField::labelWithString(ns_string!("⌘↩ to create"), mtm);
-        shortcut.setFont(Some(&NSFont::systemFontOfSize(11.0)));
-        shortcut.setTextColor(Some(&NSColor::tertiaryLabelColor()));
+        create.setToolTip(Some(ns_string!("⌘↩")));
 
         // SAFETY: kept alive in `Ivars` until the sheet is dismissed.
         let window = unsafe {
@@ -332,7 +323,7 @@ impl Controller {
         content.addSubview(&close);
         close.setFrame(rect(0.0, 0.0));
 
-        let views: [&NSView; 5] = [&heading, &scroll, &shortcut, &cancel, &create];
+        let views: [&NSView; 4] = [&heading, &scroll, &cancel, &create];
         for view in views {
             view.setTranslatesAutoresizingMaskIntoConstraints(false);
             content.addSubview(view);
@@ -369,12 +360,6 @@ impl Controller {
             cancel
                 .trailingAnchor()
                 .constraintEqualToAnchor_constant(&create.leadingAnchor(), -8.0),
-            shortcut
-                .centerYAnchor()
-                .constraintEqualToAnchor(&create.centerYAnchor()),
-            shortcut
-                .leadingAnchor()
-                .constraintEqualToAnchor_constant(&content.leadingAnchor(), 20.0),
         ]);
 
         *self.ivars().form.borrow_mut() = Some(std::rc::Rc::new(Form {
