@@ -421,17 +421,24 @@ fn check_reveal(controller: &Controller, details: &NSSplitViewItem) {
     controller.browse(None);
 }
 
-/// Where the palette opens and what the pointer does in it.
+/// Where the palette opens, how it fits and what the pointer does in it.
 fn check_palette(controller: &Controller) {
     let report = |what: &str, ok: bool| eprintln!("{}: {what}", if ok { "ok" } else { "FAIL" });
-    let (field, panel) = controller.palette_frames();
-    let right = |r: NSRect| r.origin.x + r.size.width;
+    let palette = controller.palette();
+    let (window, full) = (controller.ui().window.frame(), palette.window().frame());
+    let middle = |r: NSRect| r.origin.x + r.size.width / 2.0;
+    report(
+        "the palette opens in the middle",
+        (middle(window) - middle(full)).abs() <= 1.0,
+    );
+    palette.type_text("Offline sync for sub");
+    let few = palette.window().frame();
     let top = |r: NSRect| r.origin.y + r.size.height;
     report(
-        "the palette hangs on the toolbar field",
-        field.is_some_and(|f| right(f) == right(panel) && top(f) == top(panel)),
+        "it shrinks to a few results and stays in place",
+        few.size.height < full.size.height && top(few) == top(full),
     );
-    let palette = controller.palette();
+    palette.type_text("");
     palette.hover(3);
     report("the pointer selects an entry", palette.row() == 3);
     palette.hover(0);

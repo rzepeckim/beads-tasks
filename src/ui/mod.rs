@@ -211,7 +211,6 @@ struct Ui {
     inspector: Retained<NSScrollView>,
     document: Retained<views::Flipped>,
     /// Opens the palette, the one place to search and to run commands.
-    search: Retained<NSButton>,
     path: Retained<NSPathControl>,
     rules: Retained<NSStackView>,
     nav: Retained<NSSegmentedControl>,
@@ -1517,21 +1516,6 @@ impl Controller {
         }
         self.target(&nav, sel!(navigate:));
 
-        let search = unsafe {
-            NSButton::buttonWithTitle_target_action(
-                ns_string!("Search or run"),
-                Some(self),
-                Some(sel!(showPalette:)),
-                mtm,
-            )
-        };
-        search.setImage(symbol("magnifyingglass").as_deref());
-        search.setImagePosition(NSCellImagePosition::ImageLeading);
-        search.setAlignment(NSTextAlignment::Left);
-        search.setBordered(false);
-        search.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
-        search.setToolTip(Some(ns_string!("⌘K, or ⌘F to narrow this list")));
-
         let ui = Ui {
             window: window.clone(),
             outline: sidebar.outline,
@@ -1544,7 +1528,6 @@ impl Controller {
             empty: list.empty,
             inspector: detail.scroll,
             document: detail.document,
-            search,
             path,
             rules: list.rules,
             nav,
@@ -1634,27 +1617,15 @@ impl Controller {
                 let item =
                     NSToolbarItem::initWithItemIdentifier(NSToolbarItem::alloc(mtm), identifier);
                 item.setLabel(ns_string!("Search or run"));
-                let search = &self.ui().search;
-                let holder = NSView::new(mtm);
-                search.setTranslatesAutoresizingMaskIntoConstraints(false);
-                holder.addSubview(search);
-                widgets::pin(&[
-                    search
-                        .leadingAnchor()
-                        .constraintEqualToAnchor_constant(&holder.leadingAnchor(), 12.0),
-                    search
-                        .trailingAnchor()
-                        .constraintEqualToAnchor_constant(&holder.trailingAnchor(), -12.0),
-                    search
-                        .heightAnchor()
-                        .constraintEqualToAnchor(&holder.heightAnchor()),
-                    search
-                        .centerYAnchor()
-                        .constraintEqualToAnchor(&holder.centerYAnchor()),
-                    search.widthAnchor().constraintEqualToConstant(170.0),
-                    holder.heightAnchor().constraintEqualToConstant(30.0),
-                ]);
-                item.setView(Some(&holder));
+                item.setToolTip(Some(ns_string!(
+                    "Search or run (⌘K), or ⌘F to narrow this list"
+                )));
+                item.setImage(symbol("magnifyingglass").as_deref());
+                item.setBordered(true);
+                unsafe {
+                    item.setTarget(Some(self));
+                    item.setAction(Some(sel!(showPalette:)));
+                }
                 Some(item)
             }
             REFRESH_ITEM => {

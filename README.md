@@ -55,7 +55,7 @@ The bar above the list is always there. Add a filter with **Filter** or <kbd>F</
 
 ### Search or run
 
-One field in the toolbar. <kbd>⌘K</kbd> finds a task of any project by ID or title and runs what you would otherwise look for in menus: status, priority, sprint, assignee, estimate, due date, copy formats, views and more. <kbd>Tab</kbd> on a task lists its actions, and <kbd>⌘F</kbd> narrows the current list to the text you type.
+The magnifying glass in the toolbar or <kbd>⌘K</kbd> finds a task of any project by ID or title and runs what you would otherwise look for in menus: status, priority, sprint, assignee, estimate, due date, copy formats, views and more. <kbd>Tab</kbd> on a task lists its actions, and <kbd>⌘F</kbd> narrows the current list to the text you type.
 
 <img src="docs/assets/palette.png" alt="Search or run">
 

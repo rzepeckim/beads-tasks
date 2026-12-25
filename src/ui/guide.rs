@@ -114,11 +114,10 @@ impl Controller {
             Spot::Filters => (ui.rules.clone().into_super(), NSRectEdge::MinY),
             Spot::List => (ui.table.clone().into_super().into_super(), NSRectEdge::MinY),
             Spot::Details => (ui.inspector.clone().into_super(), NSRectEdge::MinX),
-            Spot::Search => (
-                ui.search.clone().into_super().into_super(),
-                NSRectEdge::MinY,
-            ),
-            Spot::Path => (ui.path.clone().into_super().into_super(), NSRectEdge::MinY),
+            // Search is a toolbar item and has no view of its own to point at.
+            Spot::Search | Spot::Path => {
+                (ui.path.clone().into_super().into_super(), NSRectEdge::MinY)
+            }
         };
         let mut rect = view.bounds();
         match spot {
@@ -254,8 +253,18 @@ impl Controller {
         popover.setContentSize(content.fittingSize());
         // Stays while the feature it describes is being tried.
         popover.setBehavior(NSPopoverBehavior::ApplicationDefined);
-        let (view, rect, edge) = self.guide_anchor(step.spot);
-        popover.showRelativeToRect_ofView_preferredEdge(rect, &view, edge);
+        let toolbar = self.ui().window.toolbar();
+        let search = toolbar.and_then(|bar| {
+            let mut items = bar.items().into_iter();
+            items.find(|item| item.itemIdentifier().to_string() == super::SEARCH_ITEM)
+        });
+        match search.filter(|_| matches!(step.spot, Spot::Search)) {
+            Some(item) => popover.showRelativeToToolbarItem(&item),
+            None => {
+                let (view, rect, edge) = self.guide_anchor(step.spot);
+                popover.showRelativeToRect_ofView_preferredEdge(rect, &view, edge);
+            }
+        }
         *self.ivars().guide.borrow_mut() = Some(popover);
     }
 

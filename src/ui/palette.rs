@@ -14,12 +14,16 @@ use objc2_foundation::*;
 use std::cell::{Cell, OnceCell, RefCell};
 use std::path::PathBuf;
 
-const WIDTH: f64 = 520.0;
-const HEIGHT: f64 = 460.0;
-/// Seconds it takes to grow out of the toolbar field.
-const GROWTH: f64 = 0.16;
+const WIDTH: f64 = 620.0;
+/// The field above the list, and the most the list takes.
+const FIELD: f64 = 52.0;
+const LIST: f64 = 400.0;
+/// From the top of the window to the panel.
+const DROP: f64 = 110.0;
 const LIMIT: usize = 60;
 const RECENT: usize = 5;
+/// How the names of the groups about the selection start.
+const SELECTED: &str = "Selected task";
 
 /// A second list reached from an entry.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -129,7 +133,6 @@ struct Content {
 
 struct Views {
     panel: Retained<NSPanel>,
-    height: Retained<NSLayoutConstraint>,
     field: Retained<NSTextField>,
     table: Retained<NSTableView>,
 }
@@ -291,7 +294,7 @@ impl Palette {
 
     fn build(&self) {
         let mtm = self.mtm();
-        let frame = NSRect::new(NSPoint::ZERO, NSSize::new(WIDTH, HEIGHT));
+        let frame = NSRect::new(NSPoint::ZERO, NSSize::new(WIDTH, FIELD + LIST));
         let panel = NSPanel::initWithContentRect_styleMask_backing_defer(
             NSPanel::alloc(mtm),
             frame,
@@ -303,17 +306,12 @@ impl Palette {
         panel.setTitlebarAppearsTransparent(true);
         panel.setTitleVisibility(NSWindowTitleVisibility::Hidden);
         panel.setFloatingPanel(true);
-        panel.setAnimationBehavior(NSWindowAnimationBehavior::None);
+        panel.setAnimationBehavior(NSWindowAnimationBehavior::UtilityWindow);
         panel.setDelegate(Some(ProtocolObject::from_ref(self)));
 
         let background = NSVisualEffectView::initWithFrame(NSVisualEffectView::alloc(mtm), frame);
         background.setMaterial(NSVisualEffectMaterial::Popover);
         background.setState(NSVisualEffectState::Active);
-        // Keeps its size while the panel around it grows.
-        let content = NSView::new(mtm);
-        content.setTranslatesAutoresizingMaskIntoConstraints(false);
-        background.addSubview(&content);
-        let height = content.heightAnchor().constraintEqualToConstant(HEIGHT);
 
         let glass = NSImageView::new(mtm);
         glass.setImage(widgets::symbol("magnifyingglass").as_deref());
@@ -323,7 +321,7 @@ impl Palette {
         field.setBordered(false);
         field.setDrawsBackground(false);
         field.setFocusRingType(NSFocusRingType::None);
-        field.setFont(Some(&NSFont::systemFontOfSize(15.0)));
+        field.setFont(Some(&NSFont::systemFontOfSize(20.0)));
         unsafe { field.setDelegate(Some(ProtocolObject::from_ref(self))) };
 
         let line = NSBox::new(mtm);
@@ -365,67 +363,50 @@ impl Palette {
         scroll.setHasVerticalScroller(true);
         scroll.setDocumentView(Some(&table));
 
-        let hint = NSTextField::labelWithString(ns_string!("⇥ task actions"), mtm);
-        hint.setFont(Some(&NSFont::systemFontOfSize(11.0)));
-        hint.setTextColor(Some(&NSColor::secondaryLabelColor()));
-
-        let parts: [&NSView; 5] = [&glass, &field, &line, &scroll, &hint];
+        let parts: [&NSView; 4] = [&glass, &field, &line, &scroll];
         for part in parts {
             part.setTranslatesAutoresizingMaskIntoConstraints(false);
-            content.addSubview(part);
+            background.addSubview(part);
         }
         widgets::pin(&[
-            content
-                .topAnchor()
-                .constraintEqualToAnchor(&background.topAnchor()),
-            content
-                .leadingAnchor()
-                .constraintEqualToAnchor(&background.leadingAnchor()),
-            content.widthAnchor().constraintEqualToConstant(WIDTH),
-            height.clone(),
             glass
                 .leadingAnchor()
-                .constraintEqualToAnchor_constant(&content.leadingAnchor(), 14.0),
-            glass.widthAnchor().constraintEqualToConstant(16.0),
+                .constraintEqualToAnchor_constant(&background.leadingAnchor(), 18.0),
+            glass.widthAnchor().constraintEqualToConstant(18.0),
             glass
                 .centerYAnchor()
                 .constraintEqualToAnchor(&field.centerYAnchor()),
             field
                 .topAnchor()
-                .constraintEqualToAnchor_constant(&content.topAnchor(), 11.0),
+                .constraintEqualToAnchor_constant(&background.topAnchor(), 14.0),
             field
                 .leadingAnchor()
-                .constraintEqualToAnchor_constant(&glass.trailingAnchor(), 8.0),
+                .constraintEqualToAnchor_constant(&glass.trailingAnchor(), 10.0),
             field
                 .trailingAnchor()
-                .constraintEqualToAnchor_constant(&content.trailingAnchor(), -18.0),
+                .constraintEqualToAnchor_constant(&background.trailingAnchor(), -18.0),
             line.topAnchor()
-                .constraintEqualToAnchor_constant(&field.bottomAnchor(), 10.0),
+                .constraintEqualToAnchor_constant(&background.topAnchor(), FIELD - 1.0),
             line.leadingAnchor()
-                .constraintEqualToAnchor(&content.leadingAnchor()),
+                .constraintEqualToAnchor(&background.leadingAnchor()),
             line.trailingAnchor()
-                .constraintEqualToAnchor(&content.trailingAnchor()),
+                .constraintEqualToAnchor(&background.trailingAnchor()),
             scroll
                 .topAnchor()
                 .constraintEqualToAnchor(&line.bottomAnchor()),
             scroll
                 .leadingAnchor()
-                .constraintEqualToAnchor(&content.leadingAnchor()),
+                .constraintEqualToAnchor(&background.leadingAnchor()),
             scroll
                 .trailingAnchor()
-                .constraintEqualToAnchor(&content.trailingAnchor()),
+                .constraintEqualToAnchor(&background.trailingAnchor()),
             scroll
                 .bottomAnchor()
-                .constraintEqualToAnchor_constant(&hint.topAnchor(), -8.0),
-            hint.leadingAnchor()
-                .constraintEqualToAnchor_constant(&content.leadingAnchor(), 18.0),
-            hint.bottomAnchor()
-                .constraintEqualToAnchor_constant(&content.bottomAnchor(), -10.0),
+                .constraintEqualToAnchor(&background.bottomAnchor()),
         ]);
         panel.setContentView(Some(&background));
         let views = Views {
             panel,
-            height,
             field,
             table,
         };
@@ -448,7 +429,7 @@ impl Palette {
         &self.views().panel
     }
 
-    /// Grows out of the toolbar field, or closes when already open.
+    /// Opens over the window, or closes when already open.
     /// `find` starts with a text to narrow the list to, `None` with any search.
     pub fn toggle(&self, controller: &Controller, find: Option<&str>) {
         let views = self.views();
@@ -462,19 +443,32 @@ impl Palette {
             views.field.setStringValue(&NSString::from_str(text));
             self.refresh();
         }
-        let (from, to) = controller.palette_frames();
-        views.height.setConstant(to.size.height);
-        let still = NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion();
-        let start = from.filter(|_| !still).unwrap_or(to);
-        views.panel.setFrame_display(start, true);
+        let window = controller.ui().window.frame();
+        views.panel.setFrameTopLeftPoint(NSPoint::new(
+            window.origin.x + (window.size.width - WIDTH) / 2.0,
+            window.origin.y + window.size.height - DROP,
+        ));
         views.panel.makeKeyAndOrderFront(None);
         views.panel.makeFirstResponder(Some(&views.field));
-        if start != to {
-            NSAnimationContext::beginGrouping();
-            NSAnimationContext::currentContext().setDuration(GROWTH);
-            views.panel.animator().setFrame_display(to, true);
-            NSAnimationContext::endGrouping();
-        }
+    }
+
+    /// As high as its list, up to a limit. The field keeps its place.
+    fn fit(&self) {
+        let views = self.views();
+        let rows = views.table.numberOfRows();
+        let list = match rows {
+            0 => 0.0,
+            // The style leaves the same margin below the rows as above them.
+            _ => {
+                let (first, last) = (views.table.rectOfRow(0), views.table.rectOfRow(rows - 1));
+                last.origin.y + last.size.height + first.origin.y.max(8.0)
+            }
+        };
+        let mut frame = views.panel.frame();
+        let height = FIELD + list.min(LIST);
+        frame.origin.y += frame.size.height - height;
+        frame.size.height = height;
+        views.panel.setFrame_display(frame, true);
     }
 
     /// Everything there is to find and to do at this moment.
@@ -568,6 +562,7 @@ impl Palette {
             }
         }
         self.views().table.reloadData();
+        self.fit();
         // The first line uses the typed text itself; what was found comes before it.
         let results = self.ivars().content.borrow().lines.len();
         let skip = !query.trim().is_empty() && !self.ivars().finding.get();
@@ -661,13 +656,23 @@ impl Palette {
         match content.lines.get(row)? {
             Line::Header(name) => {
                 title.setStringValue(&NSString::from_str(name));
+                // Said once for the whole group instead of in every line.
+                if let Some(Line::Item(first)) = content.lines.get(row + 1)
+                    && name.starts_with(SELECTED)
+                {
+                    detail.setStringValue(&NSString::from_str(&content.entries[*first].detail));
+                }
                 title.setFont(Some(&NSFont::boldSystemFontOfSize(11.0)));
                 title.setTextColor(Some(&NSColor::secondaryLabelColor()));
             }
             Line::Item(index) => {
                 let entry = content.entries.get(*index)?;
                 title.setStringValue(&NSString::from_str(&entry.title));
-                detail.setStringValue(&NSString::from_str(&entry.detail));
+                let said = entry.group.starts_with(SELECTED)
+                    && matches!(content.lines.first(), Some(Line::Header(_)));
+                if !said {
+                    detail.setStringValue(&NSString::from_str(&entry.detail));
+                }
                 if let Some((name, color)) = &entry.icon {
                     icon.setImage(widgets::tinted(name, color).as_deref());
                 }
@@ -758,36 +763,6 @@ fn suggestion(page: Group, typed: &str, entries: &[Entry]) -> Option<Entry> {
 impl Controller {
     pub(super) fn show_palette(&self) {
         self.palette().toggle(self, None);
-    }
-
-    /// The toolbar field on the screen, and the panel that unfolds from it.
-    /// Without the field the panel takes the same corner of the window.
-    pub(super) fn palette_frames(&self) -> (Option<NSRect>, NSRect) {
-        let ui = self.ui();
-        let field = unsafe { ui.search.superview() }
-            .filter(|holder| !holder.isHiddenOrHasHiddenAncestor())
-            .and_then(|holder| {
-                let place = holder.convertRect_toView(holder.bounds(), None);
-                Some(holder.window()?.convertRectToScreen(place))
-            });
-        let window = ui.window.frame();
-        let right = window.origin.x + window.size.width;
-        let top = window.origin.y + window.size.height;
-        let (mut right, top) = match field {
-            Some(field) => (
-                field.origin.x + field.size.width,
-                field.origin.y + field.size.height,
-            ),
-            None => (right - 12.0, top - 12.0),
-        };
-        let mut height = HEIGHT;
-        if let Some(screen) = ui.window.screen() {
-            let visible = screen.visibleFrame();
-            right = right.max(visible.origin.x + WIDTH);
-            height = height.min(top - visible.origin.y).max(200.0);
-        }
-        let origin = NSPoint::new(right - WIDTH, top - height);
-        (field, NSRect::new(origin, NSSize::new(WIDTH, height)))
     }
 
     /// The same window, ready to narrow the list.

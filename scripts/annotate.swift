@@ -13,8 +13,8 @@ let notes: [String: [Note]] = [
     "main": [
         Note(text: "Click a tile or a colour to filter", label: CGPoint(x: 700, y: 246), target: CGPoint(x: 650, y: 200)),
         Note(text: "Path: click to go back", label: CGPoint(x: 1045, y: 246), target: CGPoint(x: 1000, y: 66)),
-        Note(text: "New task, bug or sprint", label: CGPoint(x: 1375, y: 246), target: CGPoint(x: 1568, y: 66)),
-        Note(text: "Find a task or run an action", label: CGPoint(x: 1770, y: 246), target: CGPoint(x: 1760, y: 66)),
+        Note(text: "New task, bug or sprint", label: CGPoint(x: 1400, y: 246), target: CGPoint(x: 1806, y: 66)),
+        Note(text: "Find a task or run an action", label: CGPoint(x: 1800, y: 246), target: CGPoint(x: 1886, y: 66)),
         Note(text: "Running work stays on top", label: CGPoint(x: 1350, y: 489), target: CGPoint(x: 1890, y: 440)),
         Note(text: "Locked until earlier steps are done", label: CGPoint(x: 1340, y: 684), target: CGPoint(x: 1070, y: 642)),
         Note(text: "Sprints and their progress", label: CGPoint(x: 180, y: 640), target: CGPoint(x: 160, y: 545)),
@@ -65,10 +65,8 @@ let sheets = ["compose", "compose-more", "new-sprint", "palette", "find", "quest
 // outside the app, so the pictures have none and need a backing.
 let questions: Set = ["question"]
 
-// These unfold from the search field of the toolbar. Its top right corner is
-// given in window points.
-let unfolding: Set = ["palette", "find"]
-let corner = CGPoint(x: 1264.5, y: 8)
+// The search panel opens lower than a sheet.
+let panels: Set = ["palette", "find"]
 
 let arguments = CommandLine.arguments
 guard arguments.count == 3 else {
@@ -183,14 +181,13 @@ for name in sheets {
     let sheet = load("\(name).sheet.png")
     render(name, width: window.width, height: window.height) { context in
         context.draw(window, in: CGRect(x: 0, y: 0, width: window.width, height: window.height))
-        let unfolds = unfolding.contains(name)
-        let top = (unfolds ? corner.y : 52) * pixelsPerPoint
+        let top = (panels.contains(name) ? 110 : 52) * pixelsPerPoint
         let fit = min(1, (CGFloat(window.height) - top - 10 * pixelsPerPoint) / CGFloat(sheet.height))
         let width = CGFloat(sheet.width) * fit
         let height = CGFloat(sheet.height) * fit
         let asks = questions.contains(name)
         let frame = CGRect(
-            x: unfolds ? corner.x * pixelsPerPoint - width : (CGFloat(window.width) - width) / 2,
+            x: (CGFloat(window.width) - width) / 2,
             y: asks ? (CGFloat(window.height) - height) / 2 : CGFloat(window.height) - top - height,
             width: width, height: height)
         let radius = (asks ? 26 : 12) * pixelsPerPoint
