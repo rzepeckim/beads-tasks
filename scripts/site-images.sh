@@ -30,8 +30,8 @@ cut "$raw/main.png" bar 364 80 1636 182 1700
 cut "$raw/main.png" order 364 320 936 344 1700
 cut "$raw/main.png" sidebar 0 78 364 532 720
 cut "$raw/filter.png" filter 364 205 880 345 1700
-cut docs/assets/palette.png palette 480 60 1040 700 1700
-cut docs/assets/find.png find 480 60 1040 360 1700
+cut docs/assets/palette.png palette 1096 0 852 740 1700
+cut docs/assets/find.png find 1096 0 852 330 1700
 cut "$raw/detail.png" detail 1480 88 520 1124 1020
 cut "$raw/multi.png" multi 1480 88 520 280 1020
 cut "$raw/activity.png" activity 0 0 2000 800 1700

@@ -2538,7 +2538,15 @@ pub fn run() {
         let _ = c.set(controller.clone());
     });
     app.setDelegate(Some(ProtocolObject::from_ref(&*controller)));
-    app.setActivationPolicy(NSApplicationActivationPolicy::Regular);
+    #[cfg(debug_assertions)]
+    let quiet = snapshot::stay_out_of_the_way();
+    #[cfg(not(debug_assertions))]
+    let quiet = false;
+    app.setActivationPolicy(if quiet {
+        NSApplicationActivationPolicy::Accessory
+    } else {
+        NSApplicationActivationPolicy::Regular
+    });
     // Tool tips carry real information here, so they come sooner than usual.
     let delay: Retained<NSNumber> = NSNumber::new_i32(300);
     unsafe {
@@ -2550,7 +2558,9 @@ pub fn run() {
     // One window per purpose, so no tab commands in the View menu.
     NSWindow::setAllowsAutomaticWindowTabbing(false, mtm);
     app.setMainMenu(Some(&views::main_menu(mtm)));
-    #[allow(deprecated)]
-    app.activateIgnoringOtherApps(true);
+    if !quiet {
+        #[allow(deprecated)]
+        app.activateIgnoringOtherApps(true);
+    }
     app.run();
 }

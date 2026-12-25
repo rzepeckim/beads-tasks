@@ -65,6 +65,11 @@ let sheets = ["compose", "compose-more", "new-sprint", "palette", "find", "quest
 // outside the app, so the pictures have none and need a backing.
 let questions: Set = ["question"]
 
+// These unfold from the search field of the toolbar. Its top right corner is
+// given in window points.
+let unfolding: Set = ["palette", "find"]
+let corner = CGPoint(x: 1264.5, y: 8)
+
 let arguments = CommandLine.arguments
 guard arguments.count == 3 else {
     print("usage: annotate.swift <raw directory> <output directory>")
@@ -178,13 +183,14 @@ for name in sheets {
     let sheet = load("\(name).sheet.png")
     render(name, width: window.width, height: window.height) { context in
         context.draw(window, in: CGRect(x: 0, y: 0, width: window.width, height: window.height))
-        let top = 52 * pixelsPerPoint
+        let unfolds = unfolding.contains(name)
+        let top = (unfolds ? corner.y : 52) * pixelsPerPoint
         let fit = min(1, (CGFloat(window.height) - top - 10 * pixelsPerPoint) / CGFloat(sheet.height))
         let width = CGFloat(sheet.width) * fit
         let height = CGFloat(sheet.height) * fit
         let asks = questions.contains(name)
         let frame = CGRect(
-            x: (CGFloat(window.width) - width) / 2,
+            x: unfolds ? corner.x * pixelsPerPoint - width : (CGFloat(window.width) - width) / 2,
             y: asks ? (CGFloat(window.height) - height) / 2 : CGFloat(window.height) - top - height,
             width: width, height: height)
         let radius = (asks ? 26 : 12) * pixelsPerPoint
