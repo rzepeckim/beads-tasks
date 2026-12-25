@@ -11,6 +11,7 @@ mod filters;
 mod guide;
 mod header;
 mod history;
+mod overview;
 mod palette;
 mod row;
 mod settings;
@@ -26,7 +27,7 @@ use crate::edit::Text;
 use crate::filter::{self, Rule};
 use crate::journal::{self, Entry};
 use crate::model::{Filter, Issue, Row, Snapshot, Sprint, SprintState};
-use crate::nav::{Place, Trail};
+use crate::nav::Trail;
 use crate::{bd, time};
 use dispatch2::DispatchQueue;
 use objc2::rc::Retained;
@@ -131,6 +132,10 @@ struct State {
     projects: Vec<Project>,
     tree: Vec<Node>,
     header: Option<Retained<NSString>>,
+    /// The first sidebar row, above the projects.
+    home: Option<Retained<NSString>>,
+    /// The start page is shown instead of the current project.
+    overview: bool,
     project: usize,
     sprint: Option<String>,
     search: String,
@@ -181,11 +186,23 @@ impl State {
             .flat_map(|p| std::iter::once(p).chain(&p.children))
             .find(|n| n.key.isEqualToString(key))
     }
+
+    fn is_home(&self, key: &NSString) -> bool {
+        self.home.as_ref().is_some_and(|h| h.isEqualToString(key))
+    }
+
+    /// Top level of the sidebar.
+    fn roots(&self) -> Vec<&Retained<NSString>> {
+        self.home.iter().chain(&self.header).collect()
+    }
 }
 
 struct Ui {
     window: Retained<NSWindow>,
     outline: Retained<NSOutlineView>,
+    overview: Retained<overview::Overview>,
+    /// The page of a project: tiles, filters and the task table.
+    list: Retained<NSView>,
     notice: Retained<NSTextField>,
     bar: Retained<header::Bar>,
     tiles: Retained<NSStackView>,
@@ -289,7 +306,8 @@ define_class!(
             let state = self.ivars().state.borrow();
             let count = match item.and_then(|i| i.downcast_ref::<NSString>()) {
                 // The outline asks before the first sidebar build.
-                None => usize::from(state.header.is_some()),
+                None => state.roots().len(),
+                Some(key) if state.is_home(key) => 0,
                 Some(key) => match state.node(key) {
                     Some(node) => node.children.len(),
                     None => state.tree.len(),
@@ -302,7 +320,7 @@ define_class!(
         fn child(&self, _: &NSOutlineView, index: NSInteger, item: Option<&AnyObject>) -> Retained<AnyObject> {
             let state = self.ivars().state.borrow();
             let key = match item.and_then(|i| i.downcast_ref::<NSString>()) {
-                None => state.header.clone().expect("header exists"),
+                None => state.roots()[index as usize].clone(),
                 Some(key) => match state.node(key) {
                     Some(node) => node.children[index as usize].key.clone(),
                     None => state.tree[index as usize].key.clone(),
@@ -315,7 +333,9 @@ define_class!(
         fn is_expandable(&self, _: &NSOutlineView, item: &AnyObject) -> bool {
             let state = self.ivars().state.borrow();
             item.downcast_ref::<NSString>()
-                .is_some_and(|key| state.node(key).is_none_or(|n| !n.children.is_empty()))
+                .is_some_and(|key| {
+                    !state.is_home(key) && state.node(key).is_none_or(|n| !n.children.is_empty())
+                })
         }
     }
 
@@ -342,7 +362,7 @@ define_class!(
             if command == sel!(cancelOperation:) {
                 // Escape drops the typing and keeps the stored value.
                 control.abortEditing();
-                self.ui().window.makeFirstResponder(Some(&self.ui().table));
+                self.focus_table();
                 self.redraw_soon();
                 return true.into();
             }
@@ -350,7 +370,7 @@ define_class!(
                 if key == "comment" {
                     self.send_comment();
                 } else {
-                    self.ui().window.makeFirstResponder(Some(&self.ui().table));
+                    self.focus_table();
                 }
                 return true.into();
             }
@@ -429,14 +449,14 @@ define_class!(
         fn is_group(&self, _: &NSOutlineView, item: &AnyObject) -> bool {
             let state = self.ivars().state.borrow();
             item.downcast_ref::<NSString>()
-                .is_some_and(|key| state.node(key).is_none())
+                .is_some_and(|key| !state.is_home(key) && state.node(key).is_none())
         }
 
         #[unsafe(method(outlineView:shouldSelectItem:))]
         fn should_select(&self, _: &NSOutlineView, item: &AnyObject) -> bool {
             let state = self.ivars().state.borrow();
             item.downcast_ref::<NSString>()
-                .is_some_and(|key| state.node(key).is_some())
+                .is_some_and(|key| state.is_home(key) || state.node(key).is_some())
         }
 
         #[unsafe(method(outlineViewSelectionDidChange:))]
@@ -452,11 +472,15 @@ define_class!(
             else {
                 return;
             };
+            if self.ivars().state.borrow().is_home(&key) {
+                return self.show_overview();
+            }
             {
                 let mut state = self.ivars().state.borrow_mut();
                 let Some((project, sprint)) = state.node(&key).map(|n| (n.project, n.sprint.clone())) else {
                     return;
                 };
+                state.overview = false;
                 state.project = project;
                 state.sprint = sprint;
                 state.selected = None;
@@ -665,6 +689,19 @@ define_class!(
         #[unsafe(method(writeSnapshot:))]
         fn write_snapshot(&self, _: &NSTimer) {
             snapshot::write(self);
+        }
+
+        #[unsafe(method(showOverview:))]
+        fn show_overview_action(&self, _: Option<&AnyObject>) {
+            self.show_window();
+            self.show_overview();
+            self.focus_table();
+        }
+
+        /// Return on the start page.
+        #[unsafe(method(openLine:))]
+        fn open_line_action(&self, _: Option<&AnyObject>) {
+            self.open_selected_line();
         }
 
         #[unsafe(method(focusSearch:))]
@@ -938,6 +975,20 @@ define_class!(
             if action.is_some_and(|a| on_tasks.contains(&a)) {
                 return (!self.is_typing() && !self.picked().is_empty()).into();
             }
+            if action == Some(sel!(addFilter:)) {
+                return (!self.on_overview()).into();
+            }
+            if action == Some(sel!(showOverview:)) {
+                return (!self.ivars().state.borrow().projects.is_empty()).into();
+            }
+            let on_project = [
+                sel!(revealProject:),
+                sel!(copyProjectPath:),
+                sel!(removeProject:),
+            ];
+            if action.is_some_and(|a| on_project.contains(&a)) {
+                return self.clicked_project().is_some().into();
+            }
             true
         }
 
@@ -1137,15 +1188,17 @@ impl Controller {
         self.show_issues();
     }
 
-    /// Redraws once a minute while something is running.
+    /// Redraws once a minute while something is running. The start page always
+    /// shows how long ago things happened.
     fn tick(&self) {
-        let running = self
-            .ivars()
-            .state
-            .borrow()
-            .snapshot()
-            .is_some_and(|s| !s.in_progress(None).is_empty());
-        if running && time::now() / 60 != self.ivars().minute.get() {
+        let ticking = {
+            let state = self.ivars().state.borrow();
+            state.overview
+                || state
+                    .snapshot()
+                    .is_some_and(|s| !s.in_progress(None).is_empty())
+        };
+        if ticking && time::now() / 60 != self.ivars().minute.get() {
             self.show_issues();
         }
     }
@@ -1321,6 +1374,8 @@ impl Controller {
         let sidebar = views::sidebar(mtm);
         let list = views::list(mtm);
         let detail = views::detail(mtm);
+        let overview = overview::Overview::new(mtm);
+        overview.view().setHidden(true);
 
         unsafe {
             sidebar
@@ -1361,6 +1416,8 @@ impl Controller {
         }
         unsafe { sidebar.outline.setMenu(Some(&menu)) };
         unsafe { list.table.setMenu(Some(&self.context_menu())) };
+        unsafe { overview.table().setMenu(Some(&self.context_menu())) };
+        let pages = views::pages(&[&list.view, overview.view()], mtm);
 
         let split = NSSplitViewController::new(mtm);
         let controller = |view: &NSView| {
@@ -1371,7 +1428,7 @@ impl Controller {
         let left = NSSplitViewItem::sidebarWithViewController(&controller(&sidebar.view));
         left.setMinimumThickness(240.0);
         left.setMaximumThickness(340.0);
-        let middle = NSSplitViewItem::splitViewItemWithViewController(&controller(&list.view));
+        let middle = NSSplitViewItem::splitViewItemWithViewController(&controller(&pages));
         middle.setMinimumThickness(480.0);
         let right = NSSplitViewItem::inspectorWithViewController(&controller(&detail.view));
         right.setMinimumThickness(300.0);
@@ -1442,6 +1499,8 @@ impl Controller {
         let ui = Ui {
             window: window.clone(),
             outline: sidebar.outline,
+            overview,
+            list: list.view,
             notice: list.notice,
             bar: list.bar,
             tiles: list.tiles,
@@ -1598,6 +1657,10 @@ impl Controller {
         for path in paths {
             self.add_project(path);
         }
+        {
+            let mut state = self.ivars().state.borrow_mut();
+            state.overview = !state.projects.is_empty();
+        }
         self.rebuild_sidebar();
         self.show_issues();
     }
@@ -1668,6 +1731,7 @@ impl Controller {
             if path.join(".beads").is_dir() {
                 let index = self.add_project(path);
                 let mut state = self.ivars().state.borrow_mut();
+                state.overview = false;
                 state.project = index;
                 state.sprint = None;
                 state.selected = None;
@@ -1733,6 +1797,7 @@ impl Controller {
         {
             let mut state = self.ivars().state.borrow_mut();
             state.projects.remove(index);
+            state.overview &= !state.projects.is_empty();
             state.project = 0;
             state.sprint = None;
             state.selected = None;
@@ -1801,7 +1866,7 @@ impl Controller {
         };
         if let Some(id) = reveal {
             self.open_issue(&id);
-        } else if current {
+        } else if current || self.on_overview() {
             self.show_issues();
         }
         if again {
@@ -1894,11 +1959,15 @@ impl Controller {
             state
                 .header
                 .get_or_insert_with(|| NSString::from_str("Projects"));
-            let selected = tree
-                .iter()
-                .flat_map(|p| std::iter::once(p).chain(&p.children))
-                .find(|n| n.project == state.project && n.sprint == state.sprint)
-                .map(|n| n.key.clone());
+            state.home = (!tree.is_empty()).then(|| NSString::from_str("Overview"));
+            let selected = if state.overview {
+                state.home.clone()
+            } else {
+                tree.iter()
+                    .flat_map(|p| std::iter::once(p).chain(&p.children))
+                    .find(|n| n.project == state.project && n.sprint == state.sprint)
+                    .map(|n| n.key.clone())
+            };
             (std::mem::replace(&mut state.tree, tree), selected)
         };
 
@@ -1943,6 +2012,19 @@ impl Controller {
     fn sidebar_cell(&self, key: &NSString) -> Retained<NSView> {
         let mtm = self.mtm();
         let state = self.ivars().state.borrow();
+        if state.is_home(key) {
+            let cell = views::cell(ns_string!("home"), true, mtm);
+            // SAFETY: the cell owns both views.
+            unsafe {
+                if let Some(label) = cell.textField() {
+                    label.setStringValue(key);
+                }
+                if let Some(image) = cell.imageView() {
+                    image.setImage(symbol("square.grid.2x2").as_deref());
+                }
+            }
+            return cell.into_super();
+        }
         let Some(node) = state.node(key) else {
             let cell = views::cell(ns_string!("header"), false, mtm);
             if let Some(label) = unsafe { cell.textField() } {
@@ -1999,6 +2081,16 @@ impl Controller {
         let settings = self.settings();
         let now = time::now();
         self.ivars().minute.set(now / 60);
+        let overview = self.on_overview();
+        ui.overview.view().setHidden(!overview);
+        ui.list.setHidden(overview);
+        if overview {
+            ui.window.setTitle(ns_string!("Overview"));
+            self.fill_overview();
+            self.show_crumbs();
+            self.show_detail();
+            return;
+        }
         let (figures, notice, counts, empty, title, selected_rows) = {
             let mut state = self.ivars().state.borrow_mut();
             let State {
@@ -2200,11 +2292,18 @@ impl Controller {
     }
 
     fn select_issue(&self, id: &str) {
+        if self
+            .ivars()
+            .state
+            .borrow()
+            .snapshot()
+            .is_none_or(|s| s.get(id).is_none())
+        {
+            return;
+        }
+        self.leave_overview();
         {
             let mut state = self.ivars().state.borrow_mut();
-            if state.snapshot().is_none_or(|s| s.get(id).is_none()) {
-                return;
-            }
             state.selected = Some(id.to_string());
             state.picked = vec![id.to_string()];
             state.editing = None;
@@ -2234,17 +2333,10 @@ impl Controller {
         }
     }
 
-    /// Remembers the single selected task for back and forward.
+    /// Remembers what is shown for back and forward.
     fn note_place(&self) {
-        {
-            let mut state = self.ivars().state.borrow_mut();
-            let place = state.selected.clone().and_then(|id| {
-                let project = state.projects.get(state.project)?.path.clone();
-                Some(Place { project, id })
-            });
-            if let Some(place) = place {
-                state.trail.visit(place);
-            }
+        if let Some(place) = self.current_place() {
+            self.ivars().state.borrow_mut().trail.visit(place);
         }
         self.enable_nav();
     }
@@ -2267,6 +2359,11 @@ impl Controller {
             let Some(place) = place else {
                 return;
             };
+            if place.is_overview() {
+                drop(state);
+                self.show_overview();
+                return self.focus_table();
+            }
             let Some(index) = state.projects.iter().position(|p| p.path == place.project) else {
                 return;
             };
@@ -2277,6 +2374,9 @@ impl Controller {
             }
             place
         };
+        if place.id.is_empty() {
+            return self.browse(None);
+        }
         self.rebuild_sidebar();
         self.open_issue(&place.id);
         self.enable_nav();

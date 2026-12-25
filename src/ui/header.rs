@@ -307,15 +307,8 @@ fn tile(
     this
 }
 
-/// Redraws the bar and the tiles for the task list shown with `filter`.
-pub fn show(
-    bar: &Bar,
-    tiles: &NSStackView,
-    figures: &Figures,
-    counts: &[usize; Filter::ALL.len()],
-    filter: Filter,
-    c: &Controller,
-) {
+/// Gives the bar its parts.
+pub fn fill(bar: &Bar, figures: &Figures) {
     let parts = PARTS.map(|part| {
         let count = match part {
             Filter::ToDo => figures.to_do,
@@ -334,6 +327,18 @@ pub fn show(
     if let Some(window) = bar.window() {
         window.invalidateCursorRectsForView(bar);
     }
+}
+
+/// Redraws the bar and the tiles for the task list shown with `filter`.
+pub fn show(
+    bar: &Bar,
+    tiles: &NSStackView,
+    figures: &Figures,
+    counts: &[usize; Filter::ALL.len()],
+    filter: Filter,
+    c: &Controller,
+) {
+    fill(bar, figures);
 
     for view in tiles.arrangedSubviews().iter() {
         view.removeFromSuperview();

@@ -69,6 +69,17 @@ pub fn duration(seconds: i64) -> String {
     }
 }
 
+/// How long ago something happened, in the largest unit only.
+pub fn ago(seconds: i64) -> String {
+    let minutes = seconds.max(0) / 60;
+    match minutes {
+        0 => "just now".into(),
+        1..60 => format!("{minutes} min ago"),
+        60..1440 => format!("{} h ago", minutes / 60),
+        _ => format!("{} d ago", minutes / 1440),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -98,5 +109,14 @@ mod tests {
         assert_eq!(duration(14 * 60), "14 min");
         assert_eq!(duration(2 * 3600 + 5 * 60), "2 h 5 min");
         assert_eq!(duration(3 * 86_400 + 4 * 3600), "3 d 4 h");
+    }
+
+    #[test]
+    fn past_moments_are_rounded_down() {
+        // A clock slightly ahead of this one is not the future.
+        assert_eq!(ago(-5), "just now");
+        assert_eq!(ago(59 * 60 + 59), "59 min ago");
+        assert_eq!(ago(3600), "1 h ago");
+        assert_eq!(ago(47 * 3600), "1 d ago");
     }
 }

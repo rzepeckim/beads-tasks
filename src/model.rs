@@ -150,7 +150,7 @@ impl Sprint {
     }
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Figures {
     pub done: usize,
     pub in_progress: usize,

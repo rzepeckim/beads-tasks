@@ -50,6 +50,7 @@ impl Controller {
     /// Replaces the rule on the same column, so picking another value narrows
     /// nothing twice. Returns its position.
     pub(super) fn add_rule(&self, rule: Rule) -> usize {
+        self.leave_overview();
         // The tiles would otherwise hide finished tasks from a status filter.
         if rule.column == Column::Status {
             self.set_filter(Filter::All);
@@ -141,7 +142,7 @@ impl Controller {
     /// `None` removes every rule.
     pub(super) fn remove_rule(&self, index: Option<usize>) {
         // A focused field must not write into the rule taking its place.
-        self.ui().window.makeFirstResponder(Some(&self.ui().table));
+        self.focus_table();
         {
             let mut state = self.ivars().state.borrow_mut();
             match index {
@@ -288,6 +289,9 @@ impl Controller {
 
     /// Opens the column list under the Filter button.
     pub(super) fn add_filter_menu(&self) {
+        if self.on_overview() {
+            return;
+        }
         let button = self.ui().rules.arrangedSubviews().iter().next();
         if let Some(button) = button {
             drop_down(&self.columns_menu(), &button);
@@ -349,6 +353,7 @@ impl Controller {
 
     /// Lists only the tasks that contain `text`, on top of the other filters.
     pub(super) fn narrow(&self, text: &str) {
+        self.leave_overview();
         self.ivars().state.borrow_mut().search = text.trim().to_string();
         self.show_issues();
     }

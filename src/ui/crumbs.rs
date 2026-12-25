@@ -18,6 +18,11 @@ impl Controller {
             item.setTitle(&NSString::from_str(title));
             item
         };
+        if self.on_overview() {
+            let path = &self.ui().path;
+            path.setPathItems(&NSArray::from_retained_slice(&[item("Overview")]));
+            return path.sizeToFit();
+        }
         let items = [
             item(project.as_deref().unwrap_or("Beads Tasks")),
             item(sprint.as_deref().unwrap_or("All tasks")),
@@ -29,6 +34,9 @@ impl Controller {
 
     /// The first crumb leads back to the project, the second switches sprints.
     pub(super) fn crumb_clicked(&self) {
+        if self.on_overview() {
+            return;
+        }
         let path = &self.ui().path;
         let Some(clicked) = path.clickedPathItem() else {
             return;
@@ -80,6 +88,7 @@ impl Controller {
     pub(super) fn browse(&self, sprint: Option<String>) {
         {
             let mut state = self.ivars().state.borrow_mut();
+            state.overview = false;
             state.sprint = sprint;
             state.selected = None;
             state.picked.clear();

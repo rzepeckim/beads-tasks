@@ -4,6 +4,7 @@ mod filter;
 mod journal;
 mod model;
 mod nav;
+mod overview;
 mod search;
 mod time;
 mod ui;
