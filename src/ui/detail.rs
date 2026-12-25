@@ -2,6 +2,7 @@
 //! all made of stock controls.
 
 use super::choices::{self, Choice};
+use super::title::TitleField;
 use super::{Controller, widgets};
 use crate::edit::Text;
 use crate::model::{Event, EventKind, Issue, Snapshot, timeline};
@@ -503,21 +504,16 @@ pub fn render(content: &Content, c: &Controller) -> (Retained<NSStackView>, Fiel
     delete.setToolTip(Some(ns_string!("Delete (⌘⌫)")));
     stack.addArrangedSubview(&widgets::row(&[&id, &copy, &delete], 8.0, c));
 
-    let title = field(
-        &issue.title,
-        "Title",
-        &format!("title\u{1f}{}", issue.id),
-        c,
-    );
-    title.setFont(Some(&NSFont::boldSystemFontOfSize(17.0)));
-    title.setBordered(false);
-    title.setBezeled(false);
-    title.setDrawsBackground(false);
-    title.setUsesSingleLineMode(false);
-    title.setLineBreakMode(NSLineBreakMode::ByWordWrapping);
-    title.setMaximumNumberOfLines(0);
+    let title = TitleField::new(&issue.title, c.mtm());
+    title.setPlaceholderString(Some(ns_string!("Title")));
+    title.setIdentifier(Some(&NSString::from_str(&format!(
+        "title\u{1f}{}",
+        issue.id
+    ))));
+    unsafe { title.setDelegate(Some(ProtocolObject::from_ref(c))) };
+    widgets::shrinkable(&title);
     widgets::add_wide(&stack, &title);
-    fields.title = Some(title);
+    fields.title = Some(title.into_super());
 
     widgets::add_wide(&stack, &properties(content, c));
     widgets::add_wide(&stack, &separator(c));

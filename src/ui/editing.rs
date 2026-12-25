@@ -233,7 +233,13 @@ impl Controller {
         if let Some(holder) = claimed_by {
             let question = format!("{holder} is working on {id}");
             let detail = "";
-            if !dialogs::confirm(&question, detail, "Change Assignee", self) {
+            if !dialogs::confirm(
+                "person.circle.fill",
+                &question,
+                detail,
+                "Change Assignee",
+                self,
+            ) {
                 self.redraw_soon();
                 return;
             }
@@ -261,7 +267,7 @@ impl Controller {
         });
     }
 
-    fn set_status(&self, ids: &[String], status: &str) {
+    pub(super) fn set_status(&self, ids: &[String], status: &str) {
         let mut reason = String::new();
         if status != "closed" && ids.len() > 1 {
             let title = format!("Change status of {} tasks?", ids.len());
@@ -270,7 +276,11 @@ impl Controller {
             }
         }
         if status == "closed" {
-            match dialogs::close_reason(ids.len(), &self.holders(ids), self) {
+            let mut detail = self.holders(ids);
+            if let [id] = ids {
+                detail = format!("{}\n{detail}", self.title_of(id));
+            }
+            match dialogs::close_reason(ids.len(), detail.trim(), self) {
                 Some(text) => reason = text,
                 None => return self.redraw_soon(),
             }
@@ -444,19 +454,24 @@ impl Controller {
         self.write(project, vec![command], |c, _| c.record(entries));
     }
 
-    fn delete(&self, ids: &[String]) {
+    pub(super) fn delete(&self, ids: &[String]) {
         let Some(project) = self.current_project() else {
             return;
         };
         if ids.is_empty() {
             return;
         }
+        // The title says more than the ID; a long selection is cut short.
+        let mut lines: Vec<String> = ids.iter().take(4).map(|id| self.title_of(id)).collect();
+        if ids.len() > lines.len() {
+            lines.push(format!("and {} more", ids.len() - lines.len()));
+        }
         let question = match ids {
             [id] => format!("Delete {id}?"),
             _ => format!("Delete {} tasks?", ids.len()),
         };
-        let detail = "This cannot be undone.";
-        if !dialogs::confirm(&question, detail, "Delete", self) {
+        let detail = format!("{}\n\nThis cannot be undone.", lines.join("\n"));
+        if !dialogs::confirm_delete(&question, &detail, self) {
             return;
         }
         let log = ids

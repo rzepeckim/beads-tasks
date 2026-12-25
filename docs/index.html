@@ -32,10 +32,11 @@
   <div class="sub">
     <p class="lead"><code>bd list</code> shows hb-b3 as open, but it can’t start until hb-b1 is done. Beads Tasks puts a lock on it and shows what it is waiting for.</p>
     <div class="install">
+      <div class="phone"><button class="button" type="button" id="share">Send the link to your Mac</button><p class="meta" id="shared" aria-live="polite">Beads Tasks runs on macOS 14 or later, with bd installed. It is 1.2 MB, free and MIT licensed.</p></div>
       <button class="cmd" type="button" id="cmd" aria-label="Copy the install command">
         <code>curl -fsSL https://raw.githubusercontent.com/rzepeckim/beads-tasks/main/scripts/install.sh | sh</code><em>Copy</em><span class="rail"><i></i></span>
       </button>
-      <p class="meta">Run this in Terminal to install. You need macOS 14 or later and bd. The app is 1.2 MB and MIT licensed. You can also <a href="https://github.com/rzepeckim/beads-tasks/releases/latest">download the zip</a>, then allow it once in System Settings.</p>
+      <p class="meta desk">Run this in Terminal to install. You need macOS 14 or later and bd. The app is 1.2 MB and MIT licensed. You can also <a href="https://github.com/rzepeckim/beads-tasks/releases/latest">download the zip</a>, then allow it once in System Settings.</p>
     </div>
   </div>
   <div class="under">
@@ -60,6 +61,7 @@
 <main>
 <section class="block mist" id="features"><div class="wrap">
   <h2>Everyday work</h2>
+  <div class="deck" id="deck" aria-label="Features" role="region" tabindex="0"></div>
   <div class="explorer">
     <div class="features" role="tablist" aria-label="Features">
       <button role="tab" aria-selected="true" data-img="main" data-mark="19.2 42.2 6.5 12.0"><b>Ordered queue</b><span>Numbered steps, locked until their turn.</span></button>
@@ -152,6 +154,8 @@ const tasks = [
 ].map(([id, pri, type, title, sprint, after = "", step = "", since = ""], n) => ({ id, pri, type, title, sprint, after, step, since, n }));
 const byId = Object.fromEntries(tasks.map(t => [t.id, t]));
 const win = document.getElementById("win"), list = document.getElementById("list"), say = document.getElementById("say"), undo = document.getElementById("undo");
+/* A phone gets taller rows and no column headings. */
+const small = matchMedia("(max-width: 860px)"), touch = matchMedia("(hover: none)");
 const order = ["b2","b1","c1","c2","b3","b4","b6","c5","b5","c4","c3"];
 const icons = {
   open: '<circle cx="8" cy="8" r="5.5"/>',
@@ -171,14 +175,14 @@ let history = [], mode = "app";
 const kind = t => t.since ? "run" : t.after && !byId[t.after].closed ? "lock" : "open";
 function paint(stagger) {
   const live = tasks.filter(t => !t.closed);
-  let y = 178;
+  const row = small.matches ? 40 : 30; let y = small.matches ? 128 : 178;
   const sets = [live.filter(t => t.since), live.filter(t => !t.since && t.step), live.filter(t => !t.since && !t.step)];
   sets.forEach((set, i) => {
     set.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
     groups[i].textContent = groups[i].dataset.name + " (" + set.length + ")";
     groups[i].style.top = y + "px"; groups[i].hidden = !set.length;
     if (set.length) y += 26;
-    set.forEach((t, n) => { t.y = y; y += 30; t.alt = n % 2 === 0; });
+    set.forEach((t, n) => { t.y = y; y += row; t.alt = n % 2 === 0; });
     if (set.length) y += 8;
   });
   tasks.forEach(t => {
@@ -186,7 +190,7 @@ function paint(stagger) {
     const extra = ["waits","source","closing","freed"].filter(c => r.classList.contains(c)).join(" ");
     r.className = "r " + (k === "open" ? "" : k) + (t.alt ? " alt" : "") + (t.closed ? " gone " : " ") + extra;
     r.style.setProperty("--wait", stagger ? t.n * .05 + "s" : "0s");
-    r.style.top = (mode === "term" ? 48 + t.n * 28 : t.y || 178) + "px";
+    r.style.top = (mode === "term" ? 48 + t.n * (row - 2) : t.y || y) + "px";
     r.tabIndex = t.closed || mode === "term" ? -1 : 0;
     cell("step").textContent = t.step; cell("id").textContent = "hb-" + t.id;
     cell("pri").textContent = "P" + t.pri; cell("title").textContent = (mode === "term" && t.type ? "[" + t.type + "] " : "") + t.title;
@@ -216,7 +220,7 @@ function clearThread() { thread.replaceChildren(); tasks.forEach(t => t.row.clas
 /* A thread runs from the blocked task to the one it waits for. */
 function tie(t) {
   clearThread(); if (mode === "term" || kind(t) !== "lock") return;
-  const source = byId[t.after], icon = t.row.querySelector(".ico"), x = 8 + icon.offsetLeft, a = source.y + 15, b = t.y + 15;
+  const source = byId[t.after], icon = t.row.querySelector(".ico"), x = 8 + icon.offsetLeft, half = source.row.offsetHeight / 2, a = source.y + half, b = t.y + half;
   source.row.classList.add("source");
   el("path", { d: "M" + x + " " + b + " C" + (x - 38) + " " + b + " " + (x - 38) + " " + a + " " + x + " " + a, pathLength: 1 }, thread);
 }
@@ -261,7 +265,7 @@ function setMode(next, stagger = true) {
   group.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.mode === next));
   paint(stagger && !calm);
   type(next === "term" ? "bd list" : "bd export");
-  say.textContent = next === "term" ? "bd list gives hb-b3 the same circle as a task that is ready." : "Click a task to start or close it. Hover a lock.";
+  say.textContent = next === "term" ? "bd list gives hb-b3 the same circle as a task that is ready." : touch.matches ? "Tap a task to start or close it. Tap a lock to see why it waits." : "Click a task to start or close it. Hover a lock.";
 }
 let intro = 0;
 document.querySelectorAll("#mode button").forEach(b => b.addEventListener("click", () => { clearTimeout(intro); setMode(b.dataset.mode); }));
@@ -287,6 +291,15 @@ cmd.addEventListener("click", async () => {
   if (!calm) await bead.animate([{ transform: "translateX(0)" }, { transform: "translateX(" + end + "px)" }], { duration: 620, easing: "cubic-bezier(.6,0,.2,1)" }).finished;
   bead.style.transform = "translateX(" + end + "px)"; cmd.classList.add("copied"); em.textContent = "Copied";
   setTimeout(() => { cmd.classList.remove("copied"); em.textContent = "Copy"; bead.style.transform = ""; }, 2200);
+});
+
+/* The app does not run on a phone, so a phone sends the link on. */
+document.getElementById("share").addEventListener("click", async () => {
+  const link = "https://rzepeckim.github.io/beads-tasks/", shared = document.getElementById("shared");
+  try {
+    if (navigator.share) await navigator.share({ title: "Beads Tasks", url: link });
+    else { await navigator.clipboard.writeText(link); shared.textContent = "Link copied. Paste it on your Mac."; }
+  } catch (error) { if (error.name !== "AbortError") shared.textContent = "Open " + link + " on your Mac."; }
 });
 
 /* A change travels along the privacy path and stops in the project. */
@@ -378,6 +391,20 @@ q.addEventListener("keydown", e => {
 });
 search();
 
+/* On a phone the same features are cards to swipe, cropped to the part that matters. */
+const crops = { main: "order", palette: "palette", filter: "filter", detail: "detail", multi: "multi", activity: "activity" };
+document.getElementById("deck").append(...tabs.map(tab => {
+  const card = document.createElement("button"), name = tab.dataset.img, picture = new Image();
+  card.type = "button"; picture.loading = "lazy"; picture.alt = "";
+  picture.src = crops[name] ? "assets/guide/" + crops[name] + ".webp" : src(name);
+  card.append(...[...tab.children].map(node => node.cloneNode(true)), picture);
+  card.addEventListener("click", () => {
+    big.src = picture.src; big.alt = tab.querySelector("b").textContent;
+    viewer.classList.remove("full"); dialog.showModal();
+  });
+  return card;
+}));
+
 /* Arrow keys move through the features. */
 tabList.addEventListener("keydown", event => {
   const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
@@ -410,7 +437,7 @@ pic.addEventListener("click", enlarge);
 pic.addEventListener("keydown", event => {
   if (event.key === "Enter" || event.key === " ") { event.preventDefault(); enlarge(); }
 });
-const shut = () => morph(big, pic, () => dialog.close());
+const shut = () => small.matches ? dialog.close() : morph(big, pic, () => dialog.close());
 dialog.querySelector(".close").addEventListener("click", shut);
 dialog.addEventListener("cancel", event => { event.preventDefault(); shut(); });
 big.addEventListener("click", () => viewer.classList.toggle("full"));
