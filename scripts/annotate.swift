@@ -32,6 +32,11 @@ let notes: [String: [Note]] = [
     "multi": [
         Note(text: "Change all at once", label: CGPoint(x: 1865, y: 161), target: CGPoint(x: 1682, y: 161)),
     ],
+    "overview": [
+        Note(text: "Running now, in every project", label: CGPoint(x: 1200, y: 222), target: CGPoint(x: 800, y: 246)),
+        Note(text: "State and last change of each project", label: CGPoint(x: 880, y: 712), target: CGPoint(x: 1180, y: 630)),
+        Note(text: "What was finished and how long it took", label: CGPoint(x: 1370, y: 890), target: CGPoint(x: 1835, y: 800)),
+    ],
     "light": [],
     "detail-light": [],
     "sprint": [],

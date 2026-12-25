@@ -65,6 +65,7 @@
   <div class="explorer">
     <div class="features" role="tablist" aria-label="Features">
       <button role="tab" aria-selected="true" data-img="main" data-mark="19.2 42.2 6.5 12.0"><b>Ordered queue</b><span>Numbered steps, locked until their turn.</span></button>
+      <button role="tab" data-img="overview" data-mark="19.2 9.2 79.8 20.3"><b>Overview</b><span>What runs now, in every project.</span></button>
       <button role="tab" data-img="palette" data-full data-mark="26.4 17.9 47.2 3.7"><b>Search or run</b><span>⌘K finds any task and runs any action.</span></button>
       <button role="tab" data-img="filter" data-mark="24.4 18.0 31.6 3.5"><b>Filter bar</b><span>Add with F, click any part to change it.</span></button>
       <button role="tab" data-img="detail" data-mark="75.0 14.4 24.2 23.4"><b>Edit in place</b><span>Every field and a timeline of the task.</span></button>
@@ -401,7 +402,7 @@ q.addEventListener("keydown", e => {
 search();
 
 /* On a phone the same features are cards to swipe, cropped to the part that matters. */
-const crops = { main: "order", palette: "palette", filter: "filter", detail: "detail", multi: "multi", activity: "activity" };
+const crops = { main: "order", overview: "overview-phone", palette: "palette", filter: "filter", detail: "detail", multi: "multi", activity: "activity" };
 document.getElementById("deck").append(...tabs.map(tab => {
   const card = document.createElement("button"), name = tab.dataset.img, picture = new Image();
   card.type = "button"; picture.loading = "lazy"; picture.alt = "";
