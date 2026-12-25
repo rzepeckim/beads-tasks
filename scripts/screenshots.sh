@@ -1,6 +1,6 @@
 #!/bin/sh
 # Renders the raw screenshots from the fictional demo projects (debug build).
-# Usage: scripts/screenshots.sh [output directory]
+# Usage: [ONLY="main filter"] scripts/screenshots.sh [output directory]
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -12,6 +12,7 @@ python3 scripts/demo.py "$demo" >/dev/null 2>&1
 projects="$demo/projects"
 
 shot() { # name, what to show, selected task, appearance
+    case " ${ONLY:-$1} " in *" $1 "*) ;; *) return 0 ;; esac
     # The debug build keeps its own settings; start every shot from nothing.
     defaults delete beads-tasks >/dev/null 2>&1 || true
     BEADS_SUPPORT_DIR="$demo/support" BEADS_SNAPSHOT="$out/$1.png" BEADS_SNAPSHOT_SHOW="$2" \

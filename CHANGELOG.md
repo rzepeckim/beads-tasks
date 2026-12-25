@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.3.0
+
+- Settings in native panes: General, List, Editing and Advanced
+- New settings: row height, columns, Dock badge, the question before bulk changes, which `bd` to use, restore defaults
+- One "Search or run" field replaces the separate search and command palette; ⌘F narrows the list
+- The bar follows the order of the tiles, and pointing at a colour shows its name, count and meaning
+- Tool tips on tiles, projects, sprints, locks and shortened texts
+- Standard macOS menus: Services, Hide Others, Show or Hide Sidebar and Details, Help
+- Fewer labels and hints in forms, dialogs and the details panel
+
+## 0.2.0
+
+- Command palette on ⌘K: jump to a task of any project and run any action
+- Filter bar above the list that stays visible, with several values per filter
+- Four tiles and a clickable progress bar that filter by state
+- A tour that points at the real controls and lets you try them
+
 ## 0.1.0
 
 First public release.
