@@ -8,7 +8,7 @@ site=docs/assets/site
 guide=docs/assets/guide
 mkdir -p "$site" "$guide"
 
-for name in main light detail filter multi sprint activity; do
+for name in overview main light detail filter multi sprint activity; do
     cwebp -quiet -q 82 "$raw/$name.png" -o "$site/$name.webp"
 done
 cwebp -quiet -q 82 docs/assets/palette.png -o "$site/palette.webp"
@@ -23,10 +23,12 @@ cut() { # source, name, x, y, width, height, width of the result
     # shellcheck disable=SC2086
     cwebp -quiet -q 86 -crop $crop -resize "$7" 0 "$1" -o "$guide/$2.webp"
 }
+cut "$raw/overview.png" overview 0 0 2000 1180 1900
+cut "$raw/overview.png" overview-phone 384 112 760 560 1000
 cut "$raw/main.png" window 0 0 2000 930 1900
 cut "$raw/main.png" bar 364 80 1636 182 1700
 cut "$raw/main.png" order 364 320 936 344 1700
-cut "$raw/main.png" sidebar 0 84 364 470 720
+cut "$raw/main.png" sidebar 0 78 364 532 720
 cut "$raw/filter.png" filter 364 205 880 345 1700
 cut docs/assets/palette.png palette 480 60 1040 700 1700
 cut docs/assets/find.png find 480 60 1040 360 1700

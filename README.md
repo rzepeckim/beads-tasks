@@ -31,6 +31,12 @@ Measured with `footprint` and `ps` on an Apple silicon Mac, about 50 seconds aft
 
 ## Features
 
+### Every project on one page
+
+The app starts with an overview: what is in progress right now in all projects, how each project stands and what was finished last. It updates by itself when `bd` changes something, which helps when several people or scripts work at once.
+
+<img src="docs/assets/overview.png" alt="Overview of three projects">
+
 ### The whole task, at a glance
 
 Every field edits in place, blockers are listed, and the timeline shows the time between steps, newest first.

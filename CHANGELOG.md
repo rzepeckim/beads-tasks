@@ -2,6 +2,7 @@
 
 ## 0.3.0
 
+- Overview: a start page with the running tasks, the state and the latest finished tasks of all projects (⌘1)
 - Settings in native panes: General, List, Editing and Advanced
 - New settings: row height, columns, Dock badge, the question before bulk changes, which `bd` to use, restore defaults
 - One "Search or run" field replaces the separate search and command palette; ⌘F narrows the list
