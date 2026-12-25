@@ -5,7 +5,7 @@
 - Overview: a start page with the running tasks, the state and the latest finished tasks of all projects (⌘1)
 - Settings in native panes: General, List, Editing and Advanced
 - New settings: row height, columns, Dock badge, the question before bulk changes, which `bd` to use, restore defaults
-- One "Search or run" field replaces the separate search and command palette. The list unfolds from the field and follows the pointer; ⌘F narrows the list
+- One "Search or run" field replaces the separate search and command palette. It opens from the magnifying glass or with ⌘K and follows the pointer; ⌘F narrows the list
 - New commands: labels, comments, notes, appearance, row height, and values you type, like `3d` for a due date
 - Commands that would do nothing at the moment are left out
 - Deferred tasks have a tile. The bar follows the order of the tiles, and pointing at a colour shows its name, count and meaning
