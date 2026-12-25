@@ -92,12 +92,8 @@ define_class!(
         /// A project opens at once, a task only shows its details.
         #[unsafe(method(clicked:))]
         fn clicked(&self, _: Option<&AnyObject>) {
-            match self.line(self.table().clickedRow()) {
-                Some(line @ Line::Project(_)) => with_controller(|c| c.open_line(&line)),
-                Some(Line::Running(_) | Line::Finished(_)) => {
-                    with_controller(|c| c.reveal_details());
-                }
-                _ => {}
+            if let Some(line @ Line::Project(_)) = self.line(self.table().clickedRow()) {
+                with_controller(|c| c.open_line(&line));
             }
         }
 
@@ -581,7 +577,6 @@ impl Controller {
             state.picked = state.selected.iter().cloned().collect();
         }
         self.show_detail();
-        self.reveal_details();
     }
 
     /// Goes to the project of a line, and to the task if it is one.

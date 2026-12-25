@@ -11,7 +11,7 @@
 //! - `BEADS_SNAPSHOT_QUERY=text` types into the palette.
 //! - `BEADS_SNAPSHOT_STEP=n` opens the tour at a step, or a settings pane;
 //!   `try` runs the demo of the step, `check` clicks through the settings,
-//!   `menus` lists the menu bar.
+//!   `menus` lists the menu bar, `commands` runs every entry of the palette.
 //! - `BEADS_SNAPSHOT_WAIT=seconds` waits longer before writing, to catch a refresh.
 //! - `BEADS_APPEARANCE=light|dark` overrides the system appearance.
 
@@ -20,7 +20,7 @@ use crate::filter::{Column, Operator, Rule};
 use objc2::{AnyThread, DefinedClass, MainThreadOnly, sel};
 use objc2_app_kit::*;
 use objc2_foundation::{
-    NSDictionary, NSIndexSet, NSPoint, NSRunLoop, NSRunLoopCommonModes, NSString, NSTimer,
+    NSDictionary, NSIndexSet, NSPoint, NSRect, NSRunLoop, NSRunLoopCommonModes, NSString, NSTimer,
     ns_string,
 };
 
@@ -118,7 +118,10 @@ fn stage(controller: &Controller, has: &dyn Fn(&str) -> bool) {
         if has("reveal") {
             check_reveal(controller, &details);
         }
-        controller.ivars().revealed.set(true);
+        // From here on it stays as the picture needs it.
+        let mut settings = controller.settings();
+        settings.details = super::settings::DETAILS_MANUAL;
+        controller.ivars().settings.set(Some(settings));
         details.setCollapsed(!has("inspector"));
     }
     // The selection material of the sidebar renders as solid black in a light
@@ -151,6 +154,10 @@ fn stage(controller: &Controller, has: &dyn Fn(&str) -> bool) {
             controller.open_issue(&id);
         }
     }
+    if has("commands") {
+        let id = std::env::var("BEADS_SNAPSHOT_SELECT").unwrap_or_default();
+        controller.check_commands(&id);
+    }
     let table = &controller.ui().table;
     if has("multi") && table.selectedRow() >= 0 {
         for next in 1..3 {
@@ -167,6 +174,9 @@ fn stage(controller: &Controller, has: &dyn Fn(&str) -> bool) {
         }
         if let Ok(query) = std::env::var("BEADS_SNAPSHOT_QUERY") {
             controller.palette().type_text(&query);
+        }
+        if has("hover") {
+            check_palette(controller);
         }
     }
     if has("settings") {
@@ -316,7 +326,7 @@ fn press_in(view: &NSView, key: &str, code: u16) {
     }
 }
 
-/// The details panel waits for the first task and then obeys the user.
+/// The details panel comes and goes with the selection, but obeys the user.
 fn check_reveal(controller: &Controller, details: &NSSplitViewItem) {
     let report = |what: &str, ok: bool| eprintln!("{}: {what}", if ok { "ok" } else { "FAIL" });
     let table = &controller.ui().table;
@@ -325,10 +335,45 @@ fn check_reveal(controller: &Controller, details: &NSSplitViewItem) {
     };
     report("the panel starts closed", details.isCollapsed());
     pick(1);
-    report("the first task opens it", !details.isCollapsed());
-    details.setCollapsed(true);
+    report("a selected task opens it", !details.isCollapsed());
     pick(2);
-    report("it stays closed once closed", details.isCollapsed());
+    report("it stays open for the next task", !details.isCollapsed());
+    controller.focus_table();
+    press_in(table, "\u{1b}", 53);
+    report("escape clears the selection", table.selectedRow() < 0);
+    report("it closes without a selection", details.isCollapsed());
+    pick(1);
+    controller.switch_pane(super::DETAILS);
+    pick(2);
+    report("closed by hand it stays closed", details.isCollapsed());
+    controller.perform("edit=description", &controller.picked());
+    report("editing a text opens it", !details.isCollapsed());
+    controller.stop_editing();
+    unsafe { table.deselectAll(None) };
+    pick(1);
+    controller.show_overview();
+    report(
+        "it closes on the way to the overview",
+        details.isCollapsed(),
+    );
+    controller.browse(None);
+}
+
+/// Where the palette opens and what the pointer does in it.
+fn check_palette(controller: &Controller) {
+    let report = |what: &str, ok: bool| eprintln!("{}: {what}", if ok { "ok" } else { "FAIL" });
+    let (field, panel) = controller.palette_frames();
+    let right = |r: NSRect| r.origin.x + r.size.width;
+    let top = |r: NSRect| r.origin.y + r.size.height;
+    report(
+        "the palette hangs on the toolbar field",
+        field.is_some_and(|f| right(f) == right(panel) && top(f) == top(panel)),
+    );
+    let palette = controller.palette();
+    palette.hover(3);
+    report("the pointer selects an entry", palette.row() == 3);
+    palette.hover(0);
+    report("a heading is passed over", palette.row() == 3);
 }
 
 /// Clicks through the settings and reports whether the main window followed.

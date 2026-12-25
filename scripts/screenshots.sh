@@ -53,7 +53,10 @@ if [ "${CHECK_SHEETS:-}" = 1 ]; then
     shot check-panel reveal hb-b1
     shot check-overview overview,walk ""
     shot check-settings settings,check hb-b1
-    grep -hE "^(ok|FAIL)" "$out/check-panel.log" "$out/check-overview.log" "$out/check-settings.log"
+    shot check-palette palette,hover hb-b1
+    shot check-commands commands hb-b1
+    grep -hE "^(ok|FAIL)" "$out/check-panel.log" "$out/check-overview.log" "$out/check-settings.log" \
+        "$out/check-palette.log" "$out/check-commands.log"
     for way in escape cancel command-w; do
         rm -f "$out/exit-$way.sheet.png"
         shot "exit-$way" "task,more,$way" hb-b1

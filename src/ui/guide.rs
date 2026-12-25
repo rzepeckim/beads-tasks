@@ -144,15 +144,7 @@ impl Controller {
             self.browse(None);
         }
         if matches!(spot, Spot::Details) {
-            let split = self
-                .ui()
-                .window
-                .contentViewController()
-                .and_then(|c| c.downcast::<NSSplitViewController>().ok());
-            if let Some(details) = split.and_then(|s| s.splitViewItems().iter().nth(2)) {
-                self.ivars().revealed.set(true);
-                details.setCollapsed(false);
-            }
+            self.open_details();
         }
         if matches!(spot, Spot::List | Spot::Details) && self.ui().table.selectedRow() < 0 {
             let first = {

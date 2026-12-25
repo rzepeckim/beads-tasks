@@ -267,6 +267,26 @@ impl Controller {
         });
     }
 
+    /// Adds a label to all the tasks, or takes it away when all have it.
+    fn toggle_label(&self, ids: &[String], label: &str) {
+        let everywhere = {
+            let state = self.ivars().state.borrow();
+            state.snapshot().is_some_and(|s| {
+                ids.iter()
+                    .filter_map(|id| s.get(id))
+                    .all(|i| i.labels.iter().any(|l| l == label))
+            })
+        };
+        self.change_each(ids, "Change Labels", |issue| {
+            let mut all = issue.labels.clone();
+            all.retain(|l| l != label);
+            if !everywhere {
+                all.push(label.to_string());
+            }
+            Change::Labels(all)
+        });
+    }
+
     pub(super) fn set_status(&self, ids: &[String], status: &str) {
         let mut reason = String::new();
         if status != "closed" && ids.len() > 1 {
@@ -321,7 +341,7 @@ impl Controller {
             },
             days => match days.parse::<i64>() {
                 Ok(days) => dialogs::days_ahead(days),
-                Err(_) => return,
+                Err(_) => value.to_string(),
             },
         };
         match key {
@@ -354,6 +374,7 @@ impl Controller {
             "assignee" => self.change_each(ids, "Change Assignee", |_| {
                 Change::Assignee(value.to_string())
             }),
+            "label" => self.toggle_label(ids, value),
             "edit" => {
                 if let (Some(text), [id]) = (Text::from_flag(value), ids) {
                     self.start_editing(id, text);
@@ -380,6 +401,7 @@ impl Controller {
     }
 
     fn start_editing(&self, id: &str, text: Text) {
+        self.open_details();
         {
             let mut state = self.ivars().state.borrow_mut();
             state.editing = Some((id.to_string(), text));
@@ -518,9 +540,19 @@ impl Controller {
     }
 
     pub(super) fn rename_picked(&self) {
+        self.open_details();
         let title = self.ivars().state.borrow().fields.title.clone();
         if let Some(title) = title {
             self.ui().window.makeFirstResponder(Some(&title));
+        }
+    }
+
+    pub(super) fn write_comment(&self) {
+        self.open_details();
+        let comment = self.ivars().state.borrow().fields.comment.clone();
+        if let Some(comment) = comment {
+            self.ui().window.makeFirstResponder(Some(&comment));
+            comment.scrollRectToVisible(comment.bounds());
         }
     }
 

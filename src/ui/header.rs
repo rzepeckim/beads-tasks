@@ -30,14 +30,13 @@ const TILES: [Filter; 4] = [
 ];
 
 /// The states of the bar in the order of the tiles. "To do" is what the queue
-/// tile adds to running and blocked work; deferred tasks have no tile and end
-/// the bar.
+/// tile adds to running work.
 const PARTS: [Filter; 5] = [
     Filter::ToDo,
     Filter::InProgress,
     Filter::Blocked,
-    Filter::Done,
     Filter::Deferred,
+    Filter::Done,
 ];
 
 /// How much the other states fade while the pointer is on one of them.
@@ -54,12 +53,11 @@ pub struct Parts {
 
 fn color(filter: Filter) -> Retained<NSColor> {
     match filter {
-        Filter::Queue => NSColor::controlAccentColor(),
         Filter::InProgress => NSColor::systemBlueColor(),
         Filter::Blocked => NSColor::systemOrangeColor(),
         Filter::Done => NSColor::systemGreenColor(),
         Filter::Deferred => NSColor::systemPurpleColor(),
-        Filter::ToDo | Filter::All => NSColor::systemGrayColor(),
+        Filter::Queue | Filter::ToDo | Filter::All => NSColor::systemGrayColor(),
     }
 }
 
@@ -344,10 +342,18 @@ pub fn show(
         view.removeFromSuperview();
     }
     for (&of, count) in Filter::ALL.iter().zip(counts) {
-        // The other states are reached from the bar and get a tile only while shown.
-        if !TILES.contains(&of) && of != filter {
+        // The other states get a tile only while shown. Every colour of the bar
+        // has one, so "Deferred" joins as soon as something is put off.
+        let deferred = of == Filter::Deferred && *count > 0;
+        if !TILES.contains(&of) && of != filter && !deferred {
             continue;
         }
+        // The queue lists the next steps of a chain as well, still locked. They
+        // count as blocked, so the tiles add up like the parts of the bar.
+        let count = match of {
+            Filter::Queue => figures.in_progress + figures.to_do,
+            _ => *count,
+        };
         let icon = match of {
             Filter::Queue => "tray.full",
             Filter::InProgress => "circle.lefthalf.filled",

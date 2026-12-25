@@ -6,7 +6,7 @@ use crate::model::{Filter, Issue, Snapshot, Sprint};
 /// What a state means, where its name alone does not tell.
 pub fn meaning(filter: Filter) -> Option<&'static str> {
     match filter {
-        Filter::Queue => Some("Running, ready and next in order"),
+        Filter::Queue => Some("Running or ready to start"),
         Filter::ToDo => Some("Free to start"),
         Filter::Blocked => Some("Waiting for another task"),
         Filter::Deferred => Some("Put off until later"),
@@ -50,10 +50,12 @@ pub fn cell(column: &str, snapshot: &Snapshot, issue: &Issue) -> Option<String> 
             let blockers = blockers(snapshot, issue);
             Some(if !snapshot.is_blocked(&issue.id) {
                 detail::status_name(&issue.status)
-            } else if blockers.is_empty() {
-                "Blocked".into()
-            } else {
+            } else if !blockers.is_empty() {
                 format!("Blocked by\n{}", blockers.join("\n"))
+            } else if let Some(parent) = snapshot.blocked_parent(issue) {
+                format!("Its parent is blocked\n{} {}", parent.id, parent.title)
+            } else {
+                "Blocked".into()
             })
         }
         "queue" => snapshot

@@ -7,6 +7,8 @@ use objc2_app_kit::{NSApplication, NSEvent, NSEventModifierFlags, NSTableView};
 use objc2_foundation::NSRect;
 use std::cell::Cell;
 
+const ESCAPE: u16 = 53;
+
 pub struct Keys {
     /// What Return does.
     enter: Sel,
@@ -34,6 +36,9 @@ define_class!(
                 "\r" | "\u{3}" => Some(self.ivars().enter),
                 other => shortcut(other),
             });
+            if !modified && event.keyCode() == ESCAPE {
+                return unsafe { self.deselectAll(None) };
+            }
             match action {
                 // No target: the responder chain ends at the controller.
                 Some(action) => unsafe {

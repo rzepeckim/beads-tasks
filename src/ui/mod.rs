@@ -36,7 +36,7 @@ use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_se
 use objc2_app_kit::*;
 use objc2_foundation::NSBundle;
 use objc2_foundation::*;
-use settings::{HIDDEN_KEY, OPEN_WITH, Settings, SettingsWindow};
+use settings::{DETAILS_AUTO, HIDDEN_KEY, OPEN_WITH, Settings, SettingsWindow};
 use std::cell::{Cell, OnceCell, RefCell};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -239,8 +239,8 @@ struct Ivars {
     guide: RefCell<Option<Retained<NSPopover>>>,
     page: Cell<usize>,
     form: RefCell<Option<std::rc::Rc<compose::Form>>>,
-    /// The details panel opened by itself, or the user already switched it.
-    revealed: Cell<bool>,
+    /// Whether something was selected when the details panel was last arranged.
+    detailed: Cell<bool>,
     #[cfg(debug_assertions)]
     staged: Cell<bool>,
 }
@@ -551,7 +551,6 @@ define_class!(
                 state.picked = picked;
             }
             self.show_detail();
-            self.reveal_details();
         }
     }
 
@@ -631,8 +630,12 @@ define_class!(
         #[unsafe(method(settingsChanged:))]
         fn settings_changed(&self, _: Option<&AnyObject>) {
             if let Some(preferences) = self.ivars().preferences.get() {
+                let details = self.settings().details;
                 self.ivars().settings.set(Some(preferences.commit()));
                 self.apply_settings();
+                if self.settings().details != details {
+                    self.apply_details_setting();
+                }
             }
         }
 
@@ -648,6 +651,7 @@ define_class!(
             Settings::forget();
             self.apply_hidden_columns();
             self.bd_changed();
+            self.apply_details_setting();
         }
 
         #[unsafe(method(chooseBd:))]
@@ -846,12 +850,6 @@ define_class!(
 
         #[unsafe(method(cellClicked:))]
         fn cell_click(&self, _: Option<&AnyObject>) {
-            let row = self.ui().table.clickedRow();
-            let on_task =
-                row >= 0 && self.ivars().state.borrow().issue_at(row as usize).is_some();
-            if on_task {
-                self.reveal_details();
-            }
             self.cell_clicked();
         }
 
@@ -978,8 +976,8 @@ define_class!(
             if action == Some(sel!(addFilter:)) {
                 return (!self.on_overview()).into();
             }
-            if action == Some(sel!(showOverview:)) {
-                return (!self.ivars().state.borrow().projects.is_empty()).into();
+            if action.is_some_and(|a| !self.has_effect(a)) {
+                return false.into();
             }
             let on_project = [
                 sel!(revealProject:),
@@ -1080,25 +1078,63 @@ impl Controller {
         split.splitViewItems().iter().nth(index)
     }
 
-    /// The window starts without the details panel; the first task the user
-    /// picks brings it in. After that only the user opens or closes it.
-    fn reveal_details(&self) {
-        if self.ivars().state.borrow().picked.is_empty() || self.ivars().revealed.replace(true) {
+    /// The details panel comes with a selection and goes with it. In between
+    /// the user may close or open it, so only a change of the two matters.
+    fn arrange_details(&self) {
+        let any = !self.ivars().state.borrow().picked.is_empty();
+        if self.ivars().detailed.replace(any) == any || self.settings().details != DETAILS_AUTO {
             return;
         }
         if let Some(pane) = self.pane(DETAILS) {
-            pane.animator().setCollapsed(false);
+            pane.animator().setCollapsed(!any);
+        }
+    }
+
+    /// For what can only be done in the panel, however it was left.
+    fn open_details(&self) {
+        if let Some(pane) = self.pane(DETAILS) {
+            pane.setCollapsed(false);
+        }
+    }
+
+    /// Follows a change of the setting at once.
+    fn apply_details_setting(&self) {
+        let any = !self.ivars().state.borrow().picked.is_empty();
+        let collapsed = match self.settings().details {
+            DETAILS_AUTO => !any,
+            settings::DETAILS_ALWAYS => false,
+            _ => return,
+        };
+        if let Some(pane) = self.pane(DETAILS) {
+            pane.setCollapsed(collapsed);
         }
     }
 
     /// Unlike the stock actions this also works while another window is active.
     fn switch_pane(&self, index: usize) {
         self.show_window();
-        if index == DETAILS {
-            self.ivars().revealed.set(true);
-        }
         if let Some(pane) = self.pane(index) {
             pane.animator().setCollapsed(!pane.isCollapsed());
+        }
+    }
+
+    /// Whether a command that depends on where the user is would do anything.
+    fn has_effect(&self, action: Sel) -> bool {
+        let state = self.ivars().state.borrow();
+        if action == sel!(goBack:) {
+            state.trail.can_go_back()
+        } else if action == sel!(goForward:) {
+            state.trail.can_go_forward()
+        } else if action == sel!(undo:) {
+            self.undo_manager().canUndo()
+        } else if action == sel!(redo:) {
+            self.undo_manager().canRedo()
+        } else if action == sel!(revealCurrent:) {
+            state.projects.get(state.project).is_some()
+        } else if action == sel!(showOverview:) {
+            !state.projects.is_empty()
+        } else {
+            true
         }
     }
 
@@ -1532,6 +1568,7 @@ impl Controller {
         window.setFrameAutosaveName(ns_string!("main"));
         self.set_filter(OPEN_WITH[self.settings().open_with as usize]);
         self.apply_settings();
+        self.apply_details_setting();
         self.show_window();
     }
 
@@ -2184,6 +2221,7 @@ impl Controller {
     /// outside never interrupts typing; an action of the user always redraws.
     fn show_detail(&self) {
         self.note_place();
+        self.arrange_details();
         let ui = self.ui();
         let typing = ui.window.firstResponder().is_some_and(|r| {
             r.downcast::<NSView>()
@@ -2287,11 +2325,6 @@ impl Controller {
 
     /// Follows a dependency link, switching the view so the target is listed.
     fn open_issue(&self, id: &str) {
-        self.select_issue(id);
-        self.reveal_details();
-    }
-
-    fn select_issue(&self, id: &str) {
         if self
             .ivars()
             .state
@@ -2383,12 +2416,28 @@ impl Controller {
     }
 
     fn section_cell(&self, row: usize) -> Option<Retained<NSView>> {
-        let Some(&Row::Section(title, count)) = self.ivars().state.borrow().rows.get(row) else {
-            return None;
+        let heading = {
+            let state = self.ivars().state.borrow();
+            let Some(&Row::Section(title, count)) = state.rows.get(row) else {
+                return None;
+            };
+            let snapshot = state.snapshot()?;
+            let locked = state.rows[row + 1..]
+                .iter()
+                .map_while(|row| match row {
+                    Row::Issue(i) => Some(&snapshot.issues[*i].id),
+                    Row::Section(..) => None,
+                })
+                .filter(|id| snapshot.is_blocked(id))
+                .count();
+            match locked {
+                0 => format!("{title} ({count})"),
+                _ => format!("{title} ({} ready, {locked} blocked)", count - locked),
+            }
         };
         let cell = views::cell(ns_string!("section"), false, self.mtm());
         if let Some(label) = unsafe { cell.textField() } {
-            label.setStringValue(&NSString::from_str(&format!("{title} ({count})")));
+            label.setStringValue(&NSString::from_str(&heading));
             label.setFont(Some(&NSFont::boldSystemFontOfSize(11.0)));
             label.setTextColor(Some(&NSColor::secondaryLabelColor()));
         }
