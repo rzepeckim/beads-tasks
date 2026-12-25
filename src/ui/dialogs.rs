@@ -59,8 +59,13 @@ pub fn confirm(symbol: &str, title: &str, detail: &str, verb: &str, c: &Controll
 pub fn confirm_delete(title: &str, detail: &str, c: &Controller) -> bool {
     let alert = alert(TRASH, title, detail, c);
     let delete = alert.addButtonWithTitle(ns_string!("Delete"));
-    delete.setBezelColor(Some(&NSColor::systemRedColor()));
     alert.addButtonWithTitle(ns_string!("Cancel"));
+    delete.setHasDestructiveAction(true);
+    // The default button of an active window is drawn in the accent colour, so
+    // Return must not belong to this one. That also stops a stray Return from
+    // deleting. The alert hands out the keys during layout.
+    alert.layout();
+    delete.setKeyEquivalent(ns_string!(""));
     alert.runModal() == NSAlertFirstButtonReturn
 }
 

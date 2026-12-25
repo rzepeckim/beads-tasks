@@ -33,6 +33,7 @@ cut docs/assets/find.png find 480 60 1040 360 1700
 cut "$raw/detail.png" detail 1480 88 520 1124 1020
 cut "$raw/multi.png" multi 1480 88 520 280 1020
 cut "$raw/activity.png" activity 0 0 2000 800 1700
+cwebp -quiet -q 88 -resize 1400 0 docs/assets/question.png -o "$guide/question.webp"
 for name in general list editing advanced; do
     cwebp -quiet -q 90 "$raw/settings-$name.png" -o "$guide/settings-$name.webp"
 done

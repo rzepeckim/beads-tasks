@@ -86,6 +86,7 @@ pub fn write(controller: &Controller) {
         render(&sheet, &path.replace(".png", ".sheet.png"));
     }
     if let Some(question) = NSApplication::sharedApplication(controller.mtm()).modalWindow() {
+        eprintln!("question is key: {}", question.isKeyWindow());
         render(&question, &path.replace(".png", ".sheet.png"));
     }
     if has("palette") {
@@ -195,6 +196,9 @@ fn stage(controller: &Controller, has: &dyn Fn(&str) -> bool) {
     }
     // Last, because a question blocks until it is answered.
     if let Ok(id) = std::env::var("BEADS_SNAPSHOT_SELECT") {
+        // Buttons lose their colour in an application that is not active.
+        #[allow(deprecated)]
+        NSApplication::sharedApplication(controller.mtm()).activateIgnoringOtherApps(true);
         if has("delete") {
             controller.delete(&[id]);
         } else if has("done") {

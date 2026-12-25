@@ -9,6 +9,10 @@
 - Tool tips on tiles, projects, sprints, locks and shortened texts
 - Standard macOS menus: Services, Hide Others, Show or Hide Sidebar and Details, Help
 - Fewer labels and hints in forms, dialogs and the details panel
+- The details panel is closed at launch and opens with the first task you select
+- Long titles wrap in the details panel
+- Clearer questions: they name the task, a coloured icon shows what they are about, and Delete is red and needs a click
+- The website works well on phones
 
 ## 0.2.0
 
