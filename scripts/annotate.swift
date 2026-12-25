@@ -30,7 +30,7 @@ let notes: [String: [Note]] = [
         Note(text: "Time between every step", label: CGPoint(x: 1210, y: 1105), target: CGPoint(x: 1505, y: 1105)),
     ],
     "multi": [
-        Note(text: "Change several tasks at once", label: CGPoint(x: 1700, y: 440), target: CGPoint(x: 1600, y: 365)),
+        Note(text: "Change all at once", label: CGPoint(x: 1865, y: 161), target: CGPoint(x: 1682, y: 161)),
     ],
     "light": [],
     "detail-light": [],
@@ -50,10 +50,15 @@ let crops: [String: CGRect] = [
     "compose": CGRect(x: 520, y: 40, width: 960, height: 760),
     "new-sprint": CGRect(x: 520, y: 40, width: 960, height: 890),
     "compose-more": CGRect(x: 520, y: 40, width: 960, height: 1170),
+    "question": CGRect(x: 600, y: 346, width: 800, height: 520),
 ]
 
 // Sheets are saved on their own; put them back over their window.
-let sheets = ["compose", "compose-more", "new-sprint", "palette", "find"]
+let sheets = ["compose", "compose-more", "new-sprint", "palette", "find", "question"]
+
+// Questions float in the middle of the window. The system draws their glass
+// outside the app, so the pictures have none and need a backing.
+let questions: Set = ["question"]
 
 let arguments = CommandLine.arguments
 guard arguments.count == 3 else {
@@ -172,14 +177,18 @@ for name in sheets {
         let fit = min(1, (CGFloat(window.height) - top - 10 * pixelsPerPoint) / CGFloat(sheet.height))
         let width = CGFloat(sheet.width) * fit
         let height = CGFloat(sheet.height) * fit
+        let asks = questions.contains(name)
         let frame = CGRect(
-            x: (CGFloat(window.width) - width) / 2, y: CGFloat(window.height) - top - height,
+            x: (CGFloat(window.width) - width) / 2,
+            y: asks ? (CGFloat(window.height) - height) / 2 : CGFloat(window.height) - top - height,
             width: width, height: height)
-        let shape = CGPath(roundedRect: frame, cornerWidth: 12 * pixelsPerPoint, cornerHeight: 12 * pixelsPerPoint, transform: nil)
+        let radius = (asks ? 26 : 12) * pixelsPerPoint
+        let shape = CGPath(roundedRect: frame, cornerWidth: radius, cornerHeight: radius, transform: nil)
         context.saveGState()
         context.setShadow(offset: CGSize(width: 0, height: -12 * pixelsPerPoint), blur: 30 * pixelsPerPoint, color: NSColor.black.cgColor)
         context.addPath(shape)
-        context.setFillColor(NSColor.black.cgColor)
+        let backing = asks ? NSColor(srgbRed: 0.2, green: 0.2, blue: 0.2, alpha: 1) : NSColor.black
+        context.setFillColor(backing.cgColor)
         context.fillPath()
         context.restoreGState()
         context.addPath(shape)
